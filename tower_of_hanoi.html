@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>河內塔 Tower of Hanoi - 經典益智互動遊戲</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 與 Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 FontAwesome 圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* 自訂字體與基礎防選取設定，避免拖拉時選取到文字 */
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* 防止手機端拖拉時觸發瀏覽器預設捲動 */
+            background: linear-gradient(135deg, #f5f3ef 0%, #e6e0d4 100%);
+        }
+
+        /* 木質底座與柱子質感 */
+        .wood-base {
+            background: linear-gradient(180deg, #b07d4f 0%, #8c5a2b 60%, #6e431c 100%);
+            box-shadow: 0 10px 25px -5px rgba(92, 56, 24, 0.4), inset 0 2px 3px rgba(255, 255, 255, 0.3);
+        }
+
+        .wood-peg {
+            background: linear-gradient(90deg, #9c6b3e 0%, #c89666 40%, #8c5a2b 100%);
+            box-shadow: inset 0 -4px 6px rgba(0, 0, 0, 0.25), 2px 0 8px rgba(0, 0, 0, 0.15);
+        }
+
+        /* 圓盤立體光澤與平滑過渡 */
+        .disk-item {
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), inset 0 2px 4px rgba(255, 255, 255, 0.45), inset 0 -2px 4px rgba(0, 0, 0, 0.2);
+        }
+
+        /* 只有最上方圓盤可互動的樣式 */
+        .disk-draggable {
+            cursor: grab;
+        }
+        .disk-draggable:hover {
+            transform: translateY(-4px) scale(1.02);
+            box-shadow: 0 8px 14px -2px rgba(0, 0, 0, 0.25), inset 0 2px 5px rgba(255, 255, 255, 0.6);
+        }
+
+        /* 非最上方圓盤不可拖曳 */
+        .disk-locked {
+            cursor: not-allowed;
+        }
+
+        /* 正在拖拉中的浮動圓盤 */
+        .dragging-clone {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%) scale(1.06);
+            box-shadow: 0 18px 30px rgba(0, 0, 0, 0.3), inset 0 2px 5px rgba(255, 255, 255, 0.6);
+            transition: none;
+        }
+
+        /* 柱子放置區高亮狀態 */
+        .peg-zone {
+            transition: background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .peg-highlight-valid {
+            background-color: rgba(16, 185, 129, 0.15);
+            box-shadow: inset 0 0 0 2px rgba(16, 185, 129, 0.6);
+        }
+        .peg-highlight-invalid {
+            background-color: rgba(239, 68, 68, 0.15);
+            box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.6);
+        }
+        .peg-selected {
+            background-color: rgba(59, 130, 246, 0.12);
+            box-shadow: inset 0 0 0 2px rgba(59, 130, 246, 0.5);
+        }
+
+        /* 錯誤搖晃動畫 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .animate-shake {
+            animation: shake 0.35s ease-in-out;
+        }
+
+        /* 彩帶粒子畫布 */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between text-stone-800 overflow-x-hidden">
+
+    <!-- 慶祝彩帶畫布 -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- 頂部標題與資訊欄 -->
+    <header class="w-full max-w-5xl mx-auto px-4 pt-4 pb-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-700 text-amber-50 flex items-center justify-center shadow-md">
+                <i class="fa-solid fa-layer-group text-lg"></i>
+            </div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-800">河內塔 <span class="text-sm font-medium text-amber-800 bg-amber-200/70 px-2 py-0.5 rounded-full ml-1">Tower of Hanoi</span></h1>
+                <p class="text-xs text-stone-500 hidden sm:block">拖拉或點擊圓盤，將所有圓盤依序移至右側「終點 (C)」</p>
+            </div>
+        </div>
+
+        <!-- 遊戲數據儀表板 -->
+        <div class="flex items-center gap-2 sm:gap-4 bg-white/80 backdrop-blur-md px-4 py-2 rounded-2xl shadow-sm border border-stone-200/80 w-full sm:w-auto justify-around">
+            <div class="text-center">
+                <div class="text-[11px] font-medium text-stone-400 uppercase">目前步數</div>
+                <div id="move-count" class="text-lg sm:text-xl font-bold text-stone-800">0</div>
+            </div>
+            <div class="h-7 w-px bg-stone-200"></div>
+            <div class="text-center">
+                <div class="text-[11px] font-medium text-stone-400 uppercase">最佳最少步數</div>
+                <div id="optimal-moves" class="text-lg sm:text-xl font-bold text-amber-700">7</div>
+            </div>
+            <div class="h-7 w-px bg-stone-200"></div>
+            <div class="text-center">
+                <div class="text-[11px] font-medium text-stone-400 uppercase">經過時間</div>
+                <div id="timer-display" class="text-lg sm:text-xl font-bold text-stone-800 font-mono">00:00</div>
+            </div>
+            <div class="h-7 w-px bg-stone-200"></div>
+            <!-- 音效開關與規則說明按鈕 -->
+            <div class="flex items-center gap-1">
+                <button id="sound-toggle-btn" title="切換音效" class="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition">
+                    <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+                </button>
+                <button id="help-btn" title="遊戲規則" class="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition">
+                    <i class="fa-solid fa-circle-question"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 狀態提示橫幅 (用於顯示非法移動提示或自動求解狀態) -->
+    <div class="w-full max-w-3xl mx-auto px-4 h-8 flex items-center justify-center">
+        <div id="status-toast" class="opacity-0 transition-opacity duration-200 text-xs sm:text-sm font-medium px-4 py-1 rounded-full bg-stone-800 text-white shadow-sm flex items-center gap-2">
+            <i id="toast-icon" class="fa-solid fa-circle-info text-amber-400"></i>
+            <span id="toast-text">提示訊息</span>
+        </div>
+    </div>
+
+    <!-- 核心遊戲舞台區 -->
+    <main class="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 flex flex-col justify-center items-center my-2">
+        <div class="w-full bg-white/60 backdrop-blur-sm rounded-3xl p-4 sm:p-8 shadow-xl border border-white/80 relative">
+            
+            <!-- 三根柱子互動區域 -->
+            <div id="pegs-container" class="grid grid-cols-3 gap-2 sm:gap-6 h-64 sm:h-80 relative pt-6">
+                
+                <!-- 柱子 A (起點) -->
+                <div data-peg="0" class="peg-zone relative flex flex-col items-center justify-end rounded-2xl pb-1 cursor-pointer">
+                    <!-- 柱子標籤 -->
+                    <div class="absolute top-0 text-xs sm:text-sm font-bold text-stone-500 bg-stone-200/70 px-3 py-0.5 rounded-full">
+                        起點 (A)
+                    </div>
+                    <!-- 垂直木柱 -->
+                    <div class="wood-peg w-3 sm:w-4 h-48 sm:h-60 rounded-t-full z-0"></div>
+                    <!-- 圓盤堆疊容器 -->
+                    <div id="peg-disks-0" class="absolute bottom-1 w-full flex flex-col-reverse items-center z-10 pointer-events-none"></div>
+                </div>
+
+                <!-- 柱子 B (輔助) -->
+                <div data-peg="1" class="peg-zone relative flex flex-col items-center justify-end rounded-2xl pb-1 cursor-pointer">
+                    <div class="absolute top-0 text-xs sm:text-sm font-bold text-stone-500 bg-stone-200/70 px-3 py-0.5 rounded-full">
+                        輔助 (B)
+                    </div>
+                    <div class="wood-peg w-3 sm:w-4 h-48 sm:h-60 rounded-t-full z-0"></div>
+                    <div id="peg-disks-1" class="absolute bottom-1 w-full flex flex-col-reverse items-center z-10 pointer-events-none"></div>
+                </div>
+
+                <!-- 柱子 C (終點) -->
+                <div data-peg="2" class="peg-zone relative flex flex-col items-center justify-end rounded-2xl pb-1 cursor-pointer">
+                    <div class="absolute top-0 text-xs sm:text-sm font-bold text-amber-800 bg-amber-200/80 px-3 py-0.5 rounded-full">
+                        終點 (C)
+                    </div>
+                    <div class="wood-peg w-3 sm:w-4 h-48 sm:h-60 rounded-t-full z-0"></div>
+                    <div id="peg-disks-2" class="absolute bottom-1 w-full flex flex-col-reverse items-center z-10 pointer-events-none"></div>
+                </div>
+
+            </div>
+
+            <!-- 橫向木質底座 -->
+            <div class="wood-base w-full h-5 sm:h-6 rounded-2xl relative z-20 flex items-center justify-around px-4">
+                <div class="w-2 h-2 rounded-full bg-amber-950/40"></div>
+                <div class="w-2 h-2 rounded-full bg-amber-950/40"></div>
+                <div class="w-2 h-2 rounded-full bg-amber-950/40"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 底部控制面板 -->
+    <footer class="w-full max-w-5xl mx-auto px-4 pb-6 pt-2">
+        <div class="bg-white/90 backdrop-blur-md rounded-2xl p-3 sm:p-4 shadow-lg border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
+            
+            <!-- 難度選擇 (圓盤層數 3~7) -->
+            <div class="flex items-center gap-2 bg-stone-100 px-3 py-1.5 rounded-xl">
+                <label for="disk-count-select" class="text-xs sm:text-sm font-semibold text-stone-600 whitespace-nowrap">
+                    <i class="fa-solid fa-sliders text-amber-700 mr-1"></i>層數：
+                </label>
+                <select id="disk-count-select" class="bg-white border border-stone-300 text-stone-800 text-xs sm:text-sm font-bold rounded-lg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-amber-600 cursor-pointer">
+                    <option value="3" selected>3 層 (入門)</option>
+                    <option value="4">4 層 (簡單)</option>
+                    <option value="5">5 層 (中等)</option>
+                    <option value="6">6 層 (困難)</option>
+                    <option value="7">7 層 (大師)</option>
+                </select>
+            </div>
+
+            <!-- 操作按鈕群組 -->
+            <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+                <!-- 上一步 (Undo) -->
+                <button id="undo-btn" disabled class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-100 hover:bg-stone-200 disabled:opacity-40 disabled:pointer-events-none text-stone-700 transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>上一步</span>
+                </button>
+
+                <!-- 重新開始 -->
+                <button id="reset-btn" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span>重新開始</span>
+                </button>
+
+                <!-- 自動求解演示與速度控制 -->
+                <div class="flex items-center bg-amber-50 border border-amber-200 rounded-xl p-0.5 shadow-sm">
+                    <button id="auto-solve-btn" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white transition flex items-center gap-1.5">
+                        <i id="auto-solve-icon" class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span id="auto-solve-text">自動求解</span>
+                    </button>
+                    <select id="solve-speed-select" title="演示速度" class="bg-transparent text-amber-900 text-xs font-bold px-2 py-1 focus:outline-none cursor-pointer">
+                        <option value="700">1x 速度</option>
+                        <option value="350" selected>2x 速度</option>
+                        <option value="140">5x 極速</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 過關祝賀彈窗 (Modal) -->
+    <div id="victory-modal" class="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-stone-100 text-center transform transition-all scale-95 opacity-0" id="victory-card">
+            <div class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4 text-3xl shadow-inner">
+                <i class="fa-solid fa-trophy"></i>
+            </div>
+            <h2 class="text-2xl font-bold text-stone-800 mb-1">恭喜完成挑戰！</h2>
+            <p id="victory-subtitle" class="text-sm text-stone-500 mb-6">您已成功將所有圓盤移至終點柱！</p>
+
+            <!-- 成績統計卡片 -->
+            <div class="grid grid-cols-3 gap-2 bg-stone-50 rounded-2xl p-4 mb-6 border border-stone-200/60">
+                <div>
+                    <div class="text-xs text-stone-400">總花費步數</div>
+                    <div id="final-moves" class="text-xl font-bold text-stone-800 mt-0.5">7</div>
+                </div>
+                <div class="border-x border-stone-200">
+                    <div class="text-xs text-stone-400">最佳步數</div>
+                    <div id="final-optimal" class="text-xl font-bold text-amber-600 mt-0.5">7</div>
+                </div>
+                <div>
+                    <div class="text-xs text-stone-400">總花費時間</div>
+                    <div id="final-time" class="text-xl font-bold text-stone-800 font-mono mt-0.5">00:12</div>
+                </div>
+            </div>
+
+            <!-- 評價徽章 -->
+            <div id="rating-badge" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-100 text-emerald-800 text-sm font-bold mb-6">
+                <i class="fa-solid fa-star text-emerald-600"></i>
+                <span>完美達成！零失誤最佳步數</span>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="modal-replay-btn" class="flex-1 py-3 rounded-xl font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 transition">
+                    再玩一次
+                </button>
+                <button id="modal-next-level-btn" class="flex-1 py-3 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-md transition">
+                    挑戰下一層
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 規則說明彈窗 -->
+    <div id="help-modal" class="fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-stone-100">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-stone-800"><i class="fa-solid fa-book-open text-amber-600 mr-2"></i>遊戲規則與操作指南</h3>
+                <button id="close-help-btn" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <ul class="space-y-3 text-sm text-stone-600 leading-relaxed">
+                <li class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+                    <span><strong>目標：</strong>將左側「起點 (A)」的所有圓盤，完整移動到最右側「終點 (C)」。</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+                    <span><strong>單次移動：</strong>每次只能移動一根柱子<strong>最上方</strong>的一個圓盤。</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+                    <span><strong>大盤不可壓小盤：</strong>任何時刻，較大的圓盤都不能疊放在較小的圓盤上方。</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
+                    <span><strong>雙重操作方式：</strong>您可以直接<strong>拖拉</strong>最上方圓盤至目標柱子；也可以<strong>點擊</strong>來源柱子選取，再點擊目標柱子完成移動。</span>
+                </li>
+            </ul>
+            <button id="confirm-help-btn" class="w-full mt-6 py-2.5 rounded-xl font-bold text-white bg-stone-800 hover:bg-stone-900 transition">
+                我知道了
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 河內塔互動遊戲核心邏輯
+         * 包含：狀態管理、Pointer Events 拖拉系統、點擊輔助系統、自動求解生成器、Web Audio API 音效引擎
+         */
+
+        // --- 1. 音效合成器 (Web Audio API，無需外部音檔) ---
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            // 拿起圓盤的清脆木頭聲
+            playPickup() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(320, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(520, this.ctx.currentTime + 0.08);
+
+                gain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.08);
+            }
+
+            // 放下圓盤的溫潤敲擊聲 (依據圓盤大小微調音高)
+            playDrop(diskSize, totalDisks) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                // 圓盤越小音高越高，大圓盤低沉
+                const baseFreq = 220 + (totalDisks - diskSize + 1) * 45;
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(baseFreq, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.65, this.ctx.currentTime + 0.12);
+
+                gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.12);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.12);
+            }
+
+            // 錯誤提示音效
+            playError() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(110, this.ctx.currentTime + 0.18);
+
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.18);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.18);
+            }
+
+            // 過關和弦音效
+            playVictory() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    const startTime = this.ctx.currentTime + idx * 0.11;
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    gain.gain.setValueAtTime(0.2, startTime);
+                    gain.gain.exponentialRampToValueAtTime(0.005, startTime + 0.45);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.45);
+                });
+            }
+        }
+
+        // --- 2. 圓盤色彩定義 (現代漸層色盤，1號最小至7號最大) ---
+        const DISK_GRADIENTS = [
+            'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)', // 1: 玫瑰紅
+            'linear-gradient(135deg, #f97316 0%, #ea580c 100%)', // 2: 活力橘
+            'linear-gradient(135deg, #eab308 0%, #ca8a04 100%)', // 3: 琥珀黃
+            'linear-gradient(135deg, #10b981 0%, #059669 100%)', // 4: 翡翠綠
+            'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)', // 5: 湖水藍
+            'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', // 6: 寶石藍
+            'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)'  // 7: 紫羅蘭
+        ];
+
+        // --- 3. 遊戲狀態與 DOM 元素綁定 ---
+        const sound = new SoundManager();
+        let numDisks = 3;
+        let pegs = [[], [], []]; // 存放每根柱子上的圓盤編號 (數字越大代表圓盤越大，陣列尾端為最上方)
+        let moveHistory = [];    // 紀錄歷史步驟以支援 Undo: { from, to }
+        let moveCount = 0;
+        let timerInterval = null;
+        let elapsedSeconds = 0;
+        let isGameStarted = false;
+        let isVictory = false;
+        let isUsedAutoSolve = false;
+
+        // 自動求解控制狀態
+        let isAutoSolving = false;
+        let autoSolveTimer = null;
+        let solveQueue = [];
+
+        // 拖拉與點擊選取狀態
+        let selectedPeg = null; // 點擊模式下目前選取的來源柱子
+        let dragState = {
+            active: false,
+            fromPeg: null,
+            diskSize: null,
+            cloneEl: null,
+            originDiskEl: null,
+            startX: 0,
+            startY: 0,
+            hasMoved: false
+        };
+
+        // DOM 參照
+        const pegZones = document.querySelectorAll('.peg-zone');
+        const pegDiskContainers = [
+            document.getElementById('peg-disks-0'),
+            document.getElementById('peg-disks-1'),
+            document.getElementById('peg-disks-2')
+        ];
+        const moveCountEl = document.getElementById('move-count');
+        const optimalMovesEl = document.getElementById('optimal-moves');
+        const timerDisplayEl = document.getElementById('timer-display');
+        const diskCountSelect = document.getElementById('disk-count-select');
+        const undoBtn = document.getElementById('undo-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const autoSolveBtn = document.getElementById('auto-solve-btn');
+        const autoSolveIcon = document.getElementById('auto-solve-icon');
+        const autoSolveText = document.getElementById('auto-solve-text');
+        const solveSpeedSelect = document.getElementById('solve-speed-select');
+        const soundToggleBtn = document.getElementById('sound-toggle-btn');
+        const soundIcon = document.getElementById('sound-icon');
+        const statusToast = document.getElementById('status-toast');
+        const toastText = document.getElementById('toast-text');
+        const toastIcon = document.getElementById('toast-icon');
+
+        // 彈窗元素
+        const victoryModal = document.getElementById('victory-modal');
+        const victoryCard = document.getElementById('victory-card');
+        const helpModal = document.getElementById('help-modal');
+
+        // --- 4. 初始化與重置遊戲 ---
+        function initGame(disks = numDisks) {
+            stopAutoSolve();
+            stopTimer();
+            stopConfetti();
+
+            numDisks = parseInt(disks, 10);
+            pegs = [[], [], []];
+            // 由大到小放入第 0 根柱子 (例如 3 層：[3, 2, 1]，1 在最上面)
+            for (let i = numDisks; i >= 1; i--) {
+                pegs[0].push(i);
+            }
+
+            moveHistory = [];
+            moveCount = 0;
+            elapsedSeconds = 0;
+            isGameStarted = false;
+            isVictory = false;
+            isUsedAutoSolve = false;
+            selectedPeg = null;
+
+            updateStatsUI();
+            renderPegs();
+            hideVictoryModal();
+        }
+
+        // --- 5. 渲染三根柱子與圓盤 ---
+        function renderPegs() {
+            pegZones.forEach((zone, idx) => {
+                zone.classList.remove('peg-highlight-valid', 'peg-highlight-invalid', 'peg-selected');
+                if (selectedPeg === idx && !isAutoSolving) {
+                    zone.classList.add('peg-selected');
+                }
+            });
+
+            for (let p = 0; p < 3; p++) {
+                const container = pegDiskContainers[p];
+                container.innerHTML = '';
+                const stack = pegs[p];
+
+                stack.forEach((diskSize, index) => {
+                    const isTopDisk = (index === stack.length - 1);
+                    const diskEl = document.createElement('div');
+
+                    // 計算圓盤寬度百分比 (最小 34%，最大 92%)
+                    const minWidth = 34;
+                    const maxWidth = 92;
+                    const widthPercent = numDisks === 1
+                        ? 60
+                        : minWidth + ((diskSize - 1) / (numDisks - 1)) * (maxWidth - minWidth);
+
+                    // 計算高度 (依據層數微調以確保7層也能完美放進柱子內)
+                    const diskHeight = numDisks >= 6 ? 'h-6 sm:h-7' : 'h-7 sm:h-8';
+
+                    diskEl.className = `disk-item ${diskHeight} rounded-full flex items-center justify-center text-white font-bold text-xs sm:text-sm mb-1 pointer-events-auto relative ${
+                        isTopDisk && !isAutoSolving && !isVictory ? 'disk-draggable' : 'disk-locked'
+                    }`;
+                    diskEl.style.width = `${widthPercent}%`;
+                    diskEl.style.background = DISK_GRADIENTS[(diskSize - 1) % DISK_GRADIENTS.length];
+                    diskEl.textContent = diskSize;
+                    diskEl.dataset.diskSize = diskSize;
+                    diskEl.dataset.pegIndex = p;
+
+                    // 若是點擊選取狀態下的最上方圓盤，給予微幅上浮提示
+                    if (isTopDisk && selectedPeg === p && !isAutoSolving) {
+                        diskEl.style.transform = 'translateY(-10px) scale(1.03)';
+                        diskEl.style.boxShadow = '0 10px 18px rgba(59, 130, 246, 0.45), inset 0 2px 5px rgba(255,255,255,0.6)';
+                    }
+
+                    // 綁定 Pointer Events 進行拖拉與互動
+                    diskEl.addEventListener('pointerdown', (e) => handleDiskPointerDown(e, p, diskSize, isTopDisk, diskEl));
+
+                    container.appendChild(diskEl);
+                });
+            }
+
+            // 更新 Undo 按鈕狀態
+            undoBtn.disabled = moveHistory.length === 0 || isAutoSolving || isVictory;
+        }
+
+        // --- 6. 拖拉與點擊核心互動邏輯 (Pointer Events) ---
+        function handleDiskPointerDown(e, pegIdx, diskSize, isTopDisk, diskEl) {
+            if (isAutoSolving || isVictory) return;
+
+            // 防止事件冒泡觸發柱子點擊
+            e.stopPropagation();
+
+            // 若不是最上方的圓盤，給予錯誤提示與晃動回饋
+            if (!isTopDisk) {
+                sound.playError();
+                diskEl.classList.remove('animate-shake');
+                void diskEl.offsetWidth; // 觸發重繪
+                diskEl.classList.add('animate-shake');
+                showToast('只能移動每根柱子最上方的圓盤！', 'error');
+                return;
+            }
+
+            // 啟動音效環境
+            sound.init();
+
+            // 記錄拖拉初始資訊
+            const rect = diskEl.getBoundingClientRect();
+            dragState = {
+                active: true,
+                fromPeg: pegIdx,
+                diskSize: diskSize,
+                originDiskEl: diskEl,
+                cloneEl: null,
+                startX: e.clientX,
+                startY: e.clientY,
+                width: rect.width,
+                height: rect.height,
+                hasMoved: false
+            };
+
+            // 監聽全域指標移動與放開事件
+            window.addEventListener('pointermove', handleGlobalPointerMove);
+            window.addEventListener('pointerup', handleGlobalPointerUp);
+            window.addEventListener('pointercancel', handleGlobalPointerUp);
+        }
+
+        function handleGlobalPointerMove(e) {
+            if (!dragState.active) return;
+
+            const dx = e.clientX - dragState.startX;
+            const dy = e.clientY - dragState.startY;
+
+            // 移動超過 5px 才正式進入拖拉模式（區分點擊與拖拉）
+            if (!dragState.hasMoved && Math.hypot(dx, dy) > 5) {
+                dragState.hasMoved = true;
+                selectedPeg = null; // 進入拖拉時取消點擊選取狀態
+                sound.playPickup();
+
+                // 建立跟隨指標的浮動分身圓盤
+                const clone = dragState.originDiskEl.cloneNode(true);
+                clone.classList.remove('disk-draggable');
+                clone.classList.add('dragging-clone');
+                clone.style.width = `${dragState.width}px`;
+                clone.style.height = `${dragState.height}px`;
+                document.body.appendChild(clone);
+                dragState.cloneEl = clone;
+
+                // 隱藏原始位置的圓盤（半透明佔位）
+                dragState.originDiskEl.style.opacity = '0.25';
+            }
+
+            if (dragState.hasMoved && dragState.cloneEl) {
+                dragState.cloneEl.style.left = `${e.clientX}px`;
+                dragState.cloneEl.style.top = `${e.clientY}px`;
+
+                // 偵測游標下方對應的柱子並顯示合法/非法放置高亮
+                const targetPeg = getPegUnderPoint(e.clientX, e.clientY);
+                updatePegDragHighlight(targetPeg);
+            }
+        }
+
+        function handleGlobalPointerUp(e) {
+            if (!dragState.active) return;
+
+            window.removeEventListener('pointermove', handleGlobalPointerMove);
+            window.removeEventListener('pointerup', handleGlobalPointerUp);
+            window.removeEventListener('pointercancel', handleGlobalPointerUp);
+
+            // 清除高亮
+            pegZones.forEach(z => z.classList.remove('peg-highlight-valid', 'peg-highlight-invalid'));
+
+            if (dragState.hasMoved) {
+                // 移除分身圓盤
+                if (dragState.cloneEl) {
+                    dragState.cloneEl.remove();
+                }
+                if (dragState.originDiskEl) {
+                    dragState.originDiskEl.style.opacity = '1';
+                }
+
+                const targetPeg = getPegUnderPoint(e.clientX, e.clientY);
+                if (targetPeg !== null && targetPeg !== dragState.fromPeg) {
+                    attemptMove(dragState.fromPeg, targetPeg);
+                } else {
+                    // 放回原處
+                    renderPegs();
+                }
+            } else {
+                // 視為「點擊」圓盤：切換選取狀態或執行移動
+                handlePegClick(dragState.fromPeg);
+            }
+
+            dragState.active = false;
+        }
+
+        // 點擊柱子區域的輔助移動機制 (支援點擊兩下移動)
+        pegZones.forEach((zone) => {
+            zone.addEventListener('click', () => {
+                if (isAutoSolving || isVictory || dragState.hasMoved) return;
+                const pegIdx = parseInt(zone.dataset.peg, 10);
+                handlePegClick(pegIdx);
+            });
+        });
+
+        function handlePegClick(pegIdx) {
+            sound.init();
+            // 情況 1：尚未選取任何柱子 -> 若該柱子有圓盤則選取它
+            if (selectedPeg === null) {
+                if (pegs[pegIdx].length > 0) {
+                    selectedPeg = pegIdx;
+                    sound.playPickup();
+                    renderPegs();
+                }
+                return;
+            }
+
+            // 情況 2：點擊同一根柱子 -> 取消選取
+            if (selectedPeg === pegIdx) {
+                selectedPeg = null;
+                renderPegs();
+                return;
+            }
+
+            // 情況 3：已選取來源柱子，點擊另一根目標柱子 -> 嘗試移動
+            const from = selectedPeg;
+            selectedPeg = null;
+            attemptMove(from, pegIdx);
+        }
+
+        // 偵測座標 (x, y) 落在哪一根柱子區域內
+        function getPegUnderPoint(x, y) {
+            for (let i = 0; i < pegZones.length; i++) {
+                const rect = pegZones[i].getBoundingClientRect();
+                // 放寬上下判定範圍讓操作更順手
+                if (x >= rect.left && x <= rect.right && y >= rect.top - 40 && y <= rect.bottom + 40) {
+                    return i;
+                }
+            }
+            return null;
+        }
+
+        // 拖拉經過柱子時的視覺回饋
+        function updatePegDragHighlight(targetPeg) {
+            pegZones.forEach((zone, idx) => {
+                zone.classList.remove('peg-highlight-valid', 'peg-highlight-invalid');
+                if (idx === targetPeg && idx !== dragState.fromPeg) {
+                    if (isValidMove(dragState.fromPeg, idx)) {
+                        zone.classList.add('peg-highlight-valid');
+                    } else {
+                        zone.classList.add('peg-highlight-invalid');
+                    }
+                }
+            });
+        }
+
+        // --- 7. 移動規則驗證與執行 ---
+        function isValidMove(fromPeg, toPeg) {
+            if (fromPeg === toPeg) return false;
+            const sourceStack = pegs[fromPeg];
+            const targetStack = pegs[toPeg];
+            if (sourceStack.length === 0) return false;
+
+            const movingDisk = sourceStack[sourceStack.length - 1];
+            const topTargetDisk = targetStack.length > 0 ? targetStack[targetStack.length - 1] : Infinity;
+
+            return movingDisk < topTargetDisk;
+        }
+
+        function attemptMove(fromPeg, toPeg, isUndo = false) {
+            if (!isValidMove(fromPeg, toPeg)) {
+                sound.playError();
+                showToast('無法放置：大圓盤不能疊在小圓盤上方！', 'error');
+                renderPegs();
+                return false;
+            }
+
+            // 首次合法移動時啟動計時器
+            if (!isGameStarted && !isAutoSolving) {
+                startTimer();
+            }
+
+            const disk = pegs[fromPeg].pop();
+            pegs[toPeg].push(disk);
+            sound.playDrop(disk, numDisks);
+
+            if (!isUndo) {
+                moveHistory.push({ from: fromPeg, to: toPeg });
+                moveCount++;
+            } else {
+                moveCount = Math.max(0, moveCount - 1);
+            }
+
+            updateStatsUI();
+            renderPegs();
+            checkVictory();
+            return true;
+        }
+
+        // 上一步 (Undo)
+        undoBtn.addEventListener('click', () => {
+            if (moveHistory.length === 0 || isAutoSolving || isVictory) return;
+            const lastMove = moveHistory.pop();
+            selectedPeg = null;
+            attemptMove(lastMove.to, lastMove.from, true);
+        });
+
+        // --- 8. 過關判定與慶祝畫面 ---
+        function checkVictory() {
+            // 全部圓盤皆移動到第 2 根柱子 (終點 C)
+            if (pegs[2].length === numDisks) {
+                isVictory = true;
+                stopTimer();
+                stopAutoSolve();
+                renderPegs();
+
+                setTimeout(() => {
+                    sound.playVictory();
+                    startConfetti();
+                    showVictoryModal();
+                }, 250);
+            }
+        }
+
+        function showVictoryModal() {
+            const optimal = Math.pow(2, numDisks) - 1;
+            document.getElementById('final-moves').textContent = moveCount;
+            document.getElementById('final-optimal').textContent = optimal;
+            document.getElementById('final-time').textContent = formatTime(elapsedSeconds);
+
+            const ratingBadge = document.getElementById('rating-badge');
+            const subtitle = document.getElementById('victory-subtitle');
+
+            if (isUsedAutoSolve) {
+                subtitle.textContent = '自動求解演示已完成！試著自己挑戰看看吧！';
+                ratingBadge.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-100 text-amber-800 text-sm font-bold mb-6';
+                ratingBadge.innerHTML = '<i class="fa-solid fa-robot text-amber-600"></i><span>AI 自動求解演示模式</span>';
+            } else if (moveCount === optimal) {
+                subtitle.textContent = '太神啦！您以理論最少步數完美通關！';
+                ratingBadge.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-100 text-emerald-800 text-sm font-bold mb-6';
+                ratingBadge.innerHTML = '<i class="fa-solid fa-crown text-emerald-600"></i><span>完美評價：零失誤最佳步數！</span>';
+            } else {
+                const extra = moveCount - optimal;
+                subtitle.textContent = '成功完成挑戰！您已掌握河內塔的規律。';
+                ratingBadge.className = 'inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-100 text-blue-800 text-sm font-bold mb-6';
+                ratingBadge.innerHTML = `<i class="fa-solid fa-medal text-blue-600"></i><span>通關成功（比最佳步數多 ${extra} 步）</span>`;
+            }
+
+            // 若已是最高層數 (7層)，隱藏「挑戰下一層」按鈕
+            const nextBtn = document.getElementById('modal-next-level-btn');
+            if (numDisks >= 7) {
+                nextBtn.classList.add('hidden');
+            } else {
+                nextBtn.classList.remove('hidden');
+            }
+
+            victoryModal.classList.remove('hidden');
+            victoryModal.classList.add('flex');
+            requestAnimationFrame(() => {
+                victoryCard.classList.remove('scale-95', 'opacity-0');
+                victoryCard.classList.add('scale-100', 'opacity-100');
+            });
+        }
+
+        function hideVictoryModal() {
+            victoryCard.classList.remove('scale-100', 'opacity-100');
+            victoryCard.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                victoryModal.classList.add('hidden');
+                victoryModal.classList.remove('flex');
+            }, 150);
+        }
+
+        // --- 9. 自動求解演示演算法 (支援任意當前盤面狀態求解) ---
+        /**
+         * 遞迴演算法：從任意合法盤面將所有圓盤移至目標柱 (targetPeg = 2)
+         * 原理：從最大的圓盤 n 開始往下檢查，若圓盤 k 不在目標柱子上，
+         * 則必須先將 1...(k-1) 號圓盤全部移到「輔助柱」，再將 k 移至目標柱。
+         */
+        function generateMovesFromCurrentState() {
+            // 複製目前狀態進行模擬推演
+            const simPegs = pegs.map(stack => [...stack]);
+            const moves = [];
+
+            function findDiskPeg(disk) {
+                for (let p = 0; p < 3; p++) {
+                    if (simPegs[p].includes(disk)) return p;
+                }
+                return -1;
+            }
+
+            function moveSubTower(k, target) {
+                if (k === 0) return;
+                const currentPeg = findDiskPeg(k);
+                if (currentPeg === target) {
+                    // 圓盤 k 已在正確位置，只需繼續整理比它小的圓盤
+                    moveSubTower(k - 1, target);
+                } else {
+                    // 找出既非 currentPeg 也非 target 的第三根輔助柱
+                    const auxPeg = 3 - currentPeg - target;
+                    // 先把壓在 k 上面的 1...(k-1) 移到輔助柱
+                    moveSubTower(k - 1, auxPeg);
+                    // 移動圓盤 k 到目標柱
+                    simPegs[currentPeg].pop();
+                    simPegs[target].push(k);
+                    moves.push({ from: currentPeg, to: target });
+                    // 再把 1...(k-1) 從輔助柱移回目標柱疊在 k 上方
+                    moveSubTower(k - 1, target);
+                }
+            }
+
+            moveSubTower(numDisks, 2);
+            return moves;
+        }
+
+        function toggleAutoSolve() {
+            if (isVictory) return;
+
+            if (isAutoSolving) {
+                // 暫停自動求解
+                stopAutoSolve();
+                showToast('已暫停自動求解演示', 'info');
+                renderPegs();
+            } else {
+                // 啟動自動求解
+                sound.init();
+                selectedPeg = null;
+                isUsedAutoSolve = true;
+                solveQueue = generateMovesFromCurrentState();
+
+                if (solveQueue.length === 0) return;
+
+                isAutoSolving = true;
+                autoSolveBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700');
+                autoSolveBtn.classList.add('bg-rose-600', 'hover:bg-rose-700');
+                autoSolveIcon.className = 'fa-solid fa-pause';
+                autoSolveText.textContent = '暫停演示';
+                diskCountSelect.disabled = true;
+                renderPegs();
+
+                if (!isGameStarted) startTimer();
+                runNextAutoStep();
+            }
+        }
+
+        function runNextAutoStep() {
+            if (!isAutoSolving || solveQueue.length === 0) {
+                stopAutoSolve();
+                return;
+            }
+
+            const speed = parseInt(solveSpeedSelect.value, 10);
+            autoSolveTimer = setTimeout(() => {
+                if (!isAutoSolving) return;
+                const nextMove = solveQueue.shift();
+                attemptMove(nextMove.from, nextMove.to);
+
+                if (solveQueue.length > 0 && !isVictory) {
+                    runNextAutoStep();
+                } else {
+                    stopAutoSolve();
+                }
+            }, speed);
+        }
+
+        function stopAutoSolve() {
+            isAutoSolving = false;
+            if (autoSolveTimer) {
+                clearTimeout(autoSolveTimer);
+                autoSolveTimer = null;
+            }
+            autoSolveBtn.classList.remove('bg-rose-600', 'hover:bg-rose-700');
+            autoSolveBtn.classList.add('bg-amber-600', 'hover:bg-amber-700');
+            autoSolveIcon.className = 'fa-solid fa-wand-magic-sparkles';
+            autoSolveText.textContent = '自動求解';
+            diskCountSelect.disabled = false;
+        }
+
+        // --- 10. 計時器與狀態列 UI 更新 ---
+        function startTimer() {
+            if (isGameStarted) return;
+            isGameStarted = true;
+            timerInterval = setInterval(() => {
+                elapsedSeconds++;
+                timerDisplayEl.textContent = formatTime(elapsedSeconds);
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        function formatTime(sec) {
+            const mins = Math.floor(sec / 60).toString().padStart(2, '0');
+            const secs = (sec % 60).toString().padStart(2, '0');
+            return `${mins}:${secs}`;
+        }
+
+        function updateStatsUI() {
+            moveCountEl.textContent = moveCount;
+            optimalMovesEl.textContent = Math.pow(2, numDisks) - 1;
+            timerDisplayEl.textContent = formatTime(elapsedSeconds);
+        }
+
+        let toastTimeout = null;
+        function showToast(msg, type = 'info') {
+            toastText.textContent = msg;
+            if (type === 'error') {
+                toastIcon.className = 'fa-solid fa-triangle-exclamation text-rose-400';
+            } else {
+                toastIcon.className = 'fa-solid fa-circle-info text-amber-400';
+            }
+            statusToast.classList.remove('opacity-0');
+            statusToast.classList.add('opacity-100');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                statusToast.classList.remove('opacity-100');
+                statusToast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        // --- 11. 過關慶祝彩帶動畫 (Canvas) ---
+        const confettiCanvas = document.getElementById('confetti-canvas');
+        const cCtx = confettiCanvas.getContext('2d');
+        let confettiParticles = [];
+        let confettiAnimId = null;
+
+        function resizeConfettiCanvas() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeConfettiCanvas);
+        resizeConfettiCanvas();
+
+        function startConfetti() {
+            confettiParticles = [];
+            const colors = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899'];
+            for (let i = 0; i < 120; i++) {
+                confettiParticles.push({
+                    x: Math.random() * confettiCanvas.width,
+                    y: Math.random() * confettiCanvas.height - confettiCanvas.height,
+                    w: Math.random() * 10 + 6,
+                    h: Math.random() * 6 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speedY: Math.random() * 3 + 2,
+                    speedX: Math.random() * 2 - 1,
+                    angle: Math.random() * 360,
+                    spin: Math.random() * 6 - 3
+                });
+            }
+            animateConfetti();
+        }
+
+        function animateConfetti() {
+            cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            confettiParticles.forEach(p => {
+                p.y += p.speedY;
+                p.x += p.speedX;
+                p.angle += p.spin;
+                if (p.y > confettiCanvas.height) {
+                    p.y = -10;
+                    p.x = Math.random() * confettiCanvas.width;
+                }
+                cCtx.save();
+                cCtx.translate(p.x, p.y);
+                cCtx.rotate((p.angle * Math.PI) / 180);
+                cCtx.fillStyle = p.color;
+                cCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                cCtx.restore();
+            });
+            confettiAnimId = requestAnimationFrame(animateConfetti);
+        }
+
+        function stopConfetti() {
+            if (confettiAnimId) {
+                cancelAnimationFrame(confettiAnimId);
+                confettiAnimId = null;
+            }
+            cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        }
+
+        // --- 12. 控制按鈕事件監聽 ---
+        diskCountSelect.addEventListener('change', (e) => {
+            initGame(e.target.value);
+        });
+
+        resetBtn.addEventListener('click', () => {
+            initGame(numDisks);
+            showToast('遊戲已重新開始', 'info');
+        });
+
+        autoSolveBtn.addEventListener('click', toggleAutoSolve);
+
+        soundToggleBtn.addEventListener('click', () => {
+            const isMuted = sound.toggleMute();
+            soundIcon.className = isMuted ? 'fa-solid fa-volume-xmark text-rose-500' : 'fa-solid fa-volume-high';
+            showToast(isMuted ? '音效已靜音' : '音效已開啟', 'info');
+        });
+
+        // 過關視窗按鈕
+        document.getElementById('modal-replay-btn').addEventListener('click', () => {
+            initGame(numDisks);
+        });
+
+        document.getElementById('modal-next-level-btn').addEventListener('click', () => {
+            if (numDisks < 7) {
+                const nextLevel = numDisks + 1;
+                diskCountSelect.value = nextLevel;
+                initGame(nextLevel);
+            }
+        });
+
+        // 規則說明彈窗
+        document.getElementById('help-btn').addEventListener('click', () => {
+            helpModal.classList.remove('hidden');
+            helpModal.classList.add('flex');
+        });
+        const closeHelp = () => {
+            helpModal.classList.add('hidden');
+            helpModal.classList.remove('flex');
+        };
+        document.getElementById('close-help-btn').addEventListener('click', closeHelp);
+        document.getElementById('confirm-help-btn').addEventListener('click', closeHelp);
+
+        // 啟動遊戲
+        window.onload = () => {
+            initGame(3);
+        };
+    </script>
+</body>
+</html>
