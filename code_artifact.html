@@ -1158,7 +1158,7 @@
                 badge.title = `${cfg.name} (${cfg.size}格) - ${isSunk ? '已擊沉' : '作戰中'}`;
                 badge.innerHTML = `
                     <i class="fa-solid ${cfg.icon} text-xs block mb-0.5 ${isSunk ? 'text-red-500' : isPlayer ? 'text-emerald-400' : 'text-cyan-400'}"></i>
-                    <span class="text-[10px] font-bold block truncate">${cfg.name}</span>
+                    <span class="text-[10px] font-bold block truncate">${cfg.name}(${cfg.size})</span>
                 `;
                 container.appendChild(badge);
             });
