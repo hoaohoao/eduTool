@@ -1156,25 +1156,36 @@ function buildMultipleChoiceQuestion(qItem, allBank) {
     const rawAns = String(qItem.answer || '').trim();
     const subject = String(qItem.subject || '綜合知識').trim();
 
-    // 嘗試偵測題目內建選項格式，例如 (A) xxx (B) xxx (C) xxx (D) xxx 或 A. xxx B. xxx
-    const inlineRegex = /[\(（]?([A-Da-d])[\)）\.、]\s*([^\(（A-Da-d\n]+)/g;
-    const matches = [...rawQ.matchAll(inlineRegex)];
-    if (matches.length >= 4) {
-        const firstIdx = rawQ.indexOf(matches[0][0]);
-        const cleanQuestion = firstIdx > 0 ? rawQ.slice(0, firstIdx).trim() : rawQ;
-        const parsedOptions = matches.slice(0, 4).map(m => ({
-            letter: m[1].toUpperCase(),
-            text: m[2].trim()
-        }));
+    // 修正：必須明確匹配帶括號 (A)/(B) 或句首/空白後的 A. / A、 格式，避免誤抓題幹內的 B2
+    const optionMarkerRegex = /(?:^|\s)[\(（]([A-Da-d])[\)）]\s*|(?:^|\s)([A-Da-d])[\.．、]\s*/g;
+    const markers = [...rawQ.matchAll(optionMarkerRegex)];
 
-        // 比對答案是字母 (A/B/C/D) 或選項文字
-        const upperAns = rawAns.toUpperCase();
-        let correctText = rawAns;
+    if (markers.length >= 4) {
+        // 只取最後 4 個連續的 A, B, C, D 標記，確保不會誤切題幹
+        const lastFour = markers.slice(-4);
+        const firstIdx = lastFour[0].index;
+        const cleanQuestion = rawQ.slice(0, firstIdx).trim();
+
+        const parsedOptions = lastFour.map((m, idx) => {
+            const letter = (m[1] || m[2]).toUpperCase();
+            const contentStart = m.index + m[0].length;
+            const contentEnd = (idx + 1 < lastFour.length) ? lastFour[idx + 1].index : rawQ.length;
+            return {
+                letter: letter,
+                text: rawQ.slice(contentStart, contentEnd).trim()
+            };
+        });
+
+        // 比對答案是字母 (如 B 或 (B)) 或是完整選項文字 (如 =MAX B2:B20)
+        const cleanAns = rawAns.replace(/^[\(（]|[\)）]$/g, '').trim();
+        const upperAns = cleanAns.toUpperCase();
+        let correctText = cleanAns;
+
         const byLetter = parsedOptions.find(o => o.letter === upperAns);
         if (byLetter) {
             correctText = byLetter.text;
         } else {
-            const byText = parsedOptions.find(o => o.text === rawAns || rawAns.includes(o.text));
+            const byText = parsedOptions.find(o => o.text === cleanAns || cleanAns.includes(o.text));
             if (byText) correctText = byText.text;
         }
 
@@ -1187,7 +1198,7 @@ function buildMultipleChoiceQuestion(qItem, allBank) {
         };
     }
 
-    // 從題庫動態組裝 4 個選項（優先同科目干擾項，不足則補全庫干擾項）
+    // 若題目本身不含 (A)(B)(C)(D)，則從同科目或全庫組裝 4 個選項
     const sameSubjectDistractors = allBank
         .filter(item => item.subject === subject && String(item.answer).trim() !== rawAns)
         .map(item => String(item.answer).trim());
@@ -1199,7 +1210,6 @@ function buildMultipleChoiceQuestion(qItem, allBank) {
     const uniquePool = [...new Set([...sameSubjectDistractors.sort(() => Math.random() - 0.5), ...otherDistractors.sort(() => Math.random() - 0.5)])];
     const distractors = uniquePool.slice(0, 3);
 
-    // 若題庫總題數極少導致不足 3 個干擾項，補上通用干擾項
     const genericFillers = ['以上皆非', '無法判定', '條件不足', '沒有正確答案'];
     for (let f of genericFillers) {
         if (distractors.length >= 3) break;
