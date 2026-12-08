@@ -120,6 +120,18 @@
             color: #ffffff;
         }
 
+        .rpg-btn-challenge {
+            background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+            border-color: #fbbf24;
+            color: #fef3c7;
+            box-shadow: 0 3px 0 #100c09, 0 0 10px rgba(251, 191, 36, 0.35);
+        }
+        .rpg-btn-challenge:hover:not(:disabled) {
+            background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+            border-color: #fde047;
+            color: #ffffff;
+        }
+
         ::-webkit-scrollbar {
             width: 7px;
             height: 7px;
@@ -370,6 +382,9 @@
                         <div class="flex justify-between items-center border-b border-stone-700/70 pb-1.5 mb-2">
                             <span class="text-sm font-bold text-amber-300"><i class="fa-solid fa-shield-halved mr-1.5"></i>冒險者狀態</span>
                             <div class="flex items-center gap-1.5">
+                                <span id="totem-badge" class="hidden text-[10px] font-bold bg-amber-900/80 text-amber-200 border border-amber-400 px-1.5 py-0.5 rounded" title="陣亡時自動消耗並復活">
+                                    <i class="fa-solid fa-ankh mr-0.5"></i>圖騰x1
+                                </span>
                                 <span id="reborn-badge" class="hidden text-[10px] font-bold bg-emerald-900/80 text-emerald-200 border border-emerald-500 px-1.5 py-0.5 rounded">轉生繼承者</span>
                                 <span id="endless-badge" class="hidden text-[10px] font-bold bg-purple-900/80 text-purple-200 border border-purple-500 px-1.5 py-0.5 rounded">無盡制霸者</span>
                                 <span class="text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded" id="stat-lv">LV. 1</span>
@@ -437,11 +452,12 @@
                 <section class="rpg-panel p-3 xl:col-span-4 flex flex-col justify-between">
                     <div class="border-b border-stone-700/70 pb-1.5 mb-2 flex justify-between items-center">
                         <span class="text-sm font-bold text-amber-300"><i class="fa-solid fa-gamepad mr-1.5"></i>行動指令</span>
-                        <span class="text-[11px] text-stone-400">支援 WASD / 方向鍵</span>
+                        <span class="text-[11px] text-stone-400" id="challenge-status-hint">試煉挑戰：本層可挑戰 1 次</span>
                     </div>
 
                     <div class="grid grid-cols-12 gap-2.5 my-auto items-center">
-                        <div class="col-span-5 grid grid-cols-3 gap-1 max-w-[144px] mx-auto">
+                        <!-- 上下左右鍵區（中央為每層限一次的「挑戰」鈕） -->
+                        <div class="col-span-5 grid grid-cols-3 gap-1 max-w-[154px] mx-auto">
                             <div></div>
                             <button onclick="handleMove(0, -1)" id="btn-up" class="rpg-btn h-11 rounded-lg flex items-center justify-center text-base" title="前 / 上 (W / ↑)">
                                 <i class="fa-solid fa-caret-up"></i>
@@ -451,9 +467,10 @@
                             <button onclick="handleMove(-1, 0)" id="btn-left" class="rpg-btn h-11 rounded-lg flex items-center justify-center text-base" title="左 (A / ←)">
                                 <i class="fa-solid fa-caret-left"></i>
                             </button>
-                            <div class="h-11 rounded-lg bg-stone-950/70 border border-stone-800 flex items-center justify-center text-xs text-stone-500">
-                                <i class="fa-solid fa-compass"></i>
-                            </div>
+                            <button onclick="openChallengeModal()" id="btn-challenge" class="rpg-btn rpg-btn-challenge h-11 rounded-lg flex flex-col items-center justify-center px-0.5 leading-tight" title="深淵智慧試煉（每層限 1 次，答對十題選擇題可抽稀有神物！）">
+                                <span class="text-[11px] font-black tracking-tighter">挑戰</span>
+                                <span id="btn-challenge-count" class="text-[9px] font-mono-code text-amber-200">1/1</span>
+                            </button>
                             <button onclick="handleMove(1, 0)" id="btn-right" class="rpg-btn h-11 rounded-lg flex items-center justify-center text-base" title="右 (D / →)">
                                 <i class="fa-solid fa-caret-right"></i>
                             </button>
@@ -541,7 +558,79 @@
         </div>
     </div>
 
-    <!-- ==================== 彈窗 2：百層制霸・傳奇誕生留名視窗 ==================== -->
+    <!-- ==================== 彈窗 2：深淵智慧試煉・十題選擇題挑戰 (Challenge Modal) ==================== -->
+    <div id="challenge-modal" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="rpg-panel w-full max-w-lg p-5 border-amber-500/80">
+            <div class="flex justify-between items-center border-b border-stone-700 pb-2.5 mb-3">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-scroll text-amber-400 text-lg"></i>
+                    <h2 class="text-base sm:text-lg font-black text-amber-300">深淵智慧試煉（每層限 1 次）</h2>
+                </div>
+                <span id="quiz-progress-badge" class="text-xs font-mono-code font-bold px-2.5 py-0.5 rounded bg-amber-950 border border-amber-600/60 text-amber-300">
+                    載入中...
+                </span>
+            </div>
+
+            <!-- 載入中畫面 -->
+            <div id="quiz-loading-view" class="py-10 text-center space-y-3">
+                <i class="fa-solid fa-spinner fa-spin text-3xl text-amber-400"></i>
+                <p class="text-sm text-stone-300 font-bold">正在從 Google Sheet 題庫召喚十道試煉題目...</p>
+            </div>
+
+            <!-- 作答進行中畫面 -->
+            <div id="quiz-question-view" class="hidden space-y-3">
+                <div class="flex justify-between items-center text-xs">
+                    <span id="quiz-subject-tag" class="px-2 py-0.5 rounded bg-sky-950/90 border border-sky-600/60 text-sky-300 font-bold">
+                        科目：綜合知識
+                    </span>
+                    <span id="quiz-score-tag" class="font-mono-code font-bold text-emerald-400">
+                        目前答對：0 / 10 題
+                    </span>
+                </div>
+
+                <!-- 進度條 -->
+                <div class="w-full h-1.5 bg-stone-900 rounded-full overflow-hidden border border-stone-800">
+                    <div id="quiz-progress-bar" class="h-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-300" style="width: 10%"></div>
+                </div>
+
+                <!-- 題目敘述 -->
+                <div class="bg-stone-950/90 border border-stone-700/80 rounded-lg p-3.5 min-h-[84px] flex items-center">
+                    <p id="quiz-question-text" class="text-sm sm:text-base font-bold text-stone-100 leading-relaxed whitespace-pre-line">
+                        題目載入中...
+                    </p>
+                </div>
+
+                <!-- 四選一選項區 -->
+                <div id="quiz-options-container" class="space-y-2"></div>
+
+                <!-- 單題作答即時回饋 -->
+                <div id="quiz-feedback-bar" class="hidden rounded-lg p-2.5 text-xs font-bold text-center"></div>
+            </div>
+
+            <!-- 十題結算畫面 -->
+            <div id="quiz-result-view" class="hidden text-center space-y-3 py-2">
+                <div id="quiz-result-icon" class="w-16 h-16 mx-auto rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-amber-300 text-3xl">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+                <h3 id="quiz-result-title" class="text-lg font-black text-amber-300">試煉完成！</h3>
+                <p id="quiz-result-desc" class="text-xs sm:text-sm text-stone-300 leading-relaxed whitespace-pre-line"></p>
+
+                <div id="quiz-reward-card" class="hidden bg-stone-950 border-2 border-amber-500/80 rounded-lg p-3 mx-auto max-w-xs">
+                    <div class="text-[11px] text-amber-400 font-bold mb-1">✨ 獲得試煉稀有秘寶 ✨</div>
+                    <div id="quiz-reward-name" class="text-base font-black text-emerald-300">不死圖騰</div>
+                    <div id="quiz-reward-effect" class="text-xs text-stone-400 mt-0.5">已放入冒險者行囊中！</div>
+                </div>
+
+                <div class="pt-2">
+                    <button onclick="closeChallengeModal()" class="rpg-btn rpg-btn-emerald px-6 py-2 rounded-lg text-sm font-black">
+                        收下結果並返回地城
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 3：百層制霸・傳奇誕生留名視窗 ==================== -->
     <div id="victory-100-modal" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="rpg-panel boss-glow w-full max-w-md p-5 border-amber-400 text-center">
             <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-amber-300 text-3xl shadow-lg">
@@ -568,11 +657,11 @@
         </div>
     </div>
 
-    <!-- ==================== 彈窗 3：GAS 雲端設定、Code.gs 與第 99 層測試傳送 ==================== -->
+    <!-- ==================== 彈窗 4：GAS 雲端設定、Code.gs 與第 99 層測試傳送 ==================== -->
     <div id="gas-modal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
         <div class="rpg-panel w-full max-w-2xl p-4 max-h-[92vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b border-stone-700 pb-2 mb-3">
-                <h2 class="text-base font-bold text-amber-400"><i class="fa-brands fa-google-drive mr-2"></i>GAS 雲端存檔與勇者殿堂設定</h2>
+                <h2 class="text-base font-bold text-amber-400"><i class="fa-brands fa-google-drive mr-2"></i>GAS 雲端存檔、勇者殿堂與題庫設定</h2>
                 <button onclick="closeGasModal()" class="text-stone-400 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
             </div>
 
@@ -593,12 +682,12 @@
                         class="flex-grow bg-stone-950 border border-stone-700 rounded-lg px-3 py-1.5 text-xs text-stone-200 focus:border-amber-500 focus:outline-none">
                     <button onclick="saveGasUrl()" class="rpg-btn px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-400">儲存設定</button>
                 </div>
-                <p class="text-[11px] text-stone-400 mt-1">預設已綁定 GAS 雲端；若留空或更換網址可自訂後端連線。</p>
+                <p class="text-[11px] text-stone-400 mt-1">請在同一個試算表建立「<b>Quiz</b>」工作表，第一列欄位為：<b>科目</b>、<b>答案</b>、<b>題目</b>。</p>
             </div>
 
             <div class="bg-stone-950 border border-stone-800 rounded-lg p-3">
                 <div class="flex justify-between items-center mb-1.5">
-                    <span class="text-xs font-bold text-amber-400">完整 GAS 後端程式碼 (Code.gs)</span>
+                    <span class="text-xs font-bold text-amber-400">完整 GAS 後端程式碼 (Code.gs - 含 Quiz 題庫讀取)</span>
                     <button onclick="copyGasCode()" class="text-xs bg-stone-800 hover:bg-stone-700 text-amber-300 px-2.5 py-1 rounded">
                         <i class="fa-regular fa-copy mr-1"></i>一鍵複製程式碼
                     </button>
@@ -631,7 +720,7 @@ function doPost(e) {
   var stateJson = JSON.stringify(payload.state);
   var data = saveSheet.getDataRange().getValues();
 
-  for (var i = 1; i < data.length; i++) {
+  for (var i = 1; i &lt; data.length; i++) {
     if (String(data[i][0]).toUpperCase() === code) {
       saveSheet.getRange(i + 1, 2).setValue(stateJson);
       saveSheet.getRange(i + 1, 3).setValue(new Date());
@@ -648,11 +737,46 @@ function doGet(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var action = e.parameter.action || 'load';
 
+  // 讀取「Quiz」題庫工作表（欄位：科目、答案、題目）
+  if (action === 'get_quiz') {
+    var quizSheet = ss.getSheetByName('Quiz');
+    if (!quizSheet) {
+      // 若尚未命名為 Quiz，嘗試尋找標題包含「科目」與「題目」的工作表
+      var sheets = ss.getSheets();
+      for (var s = 0; s &lt; sheets.length; s++) {
+        var hdr = sheets[s].getRange(1, 1, 1, 3).getValues()[0];
+        if (String(hdr[0]).indexOf('科目') !== -1 || String(hdr[2]).indexOf('題目') !== -1) {
+          quizSheet = sheets[s];
+          break;
+        }
+      }
+    }
+    if (!quizSheet) {
+      quizSheet = getOrCreateSheet(ss, 'Quiz', ['科目', '答案', '題目']);
+    }
+    var qRows = quizSheet.getDataRange().getValues();
+    var questions = [];
+    for (var i = 1; i &lt; qRows.length; i++) {
+      var subj = String(qRows[i][0] || '').trim();
+      var ans = String(qRows[i][1] || '').trim();
+      var qText = String(qRows[i][2] || '').trim();
+      if (ans &amp;&amp; qText) {
+        questions.push({
+          subject: subj || '綜合試煉',
+          answer: ans,
+          question: qText
+        });
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', questions: questions }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
   if (action === 'get_hof') {
     var hofSheet = getOrCreateSheet(ss, 'HallOfFame', ['Name', 'Level', 'ATK', 'MAG', 'DEF', 'Date']);
     var rows = hofSheet.getDataRange().getValues();
     var list = [];
-    for (var i = 1; i < rows.length; i++) {
+    for (var i = 1; i &lt; rows.length; i++) {
       if (rows[i][0]) {
         list.push({
           name: String(rows[i][0]),
@@ -672,7 +796,7 @@ function doGet(e) {
   var code = String(e.parameter.code || '').toUpperCase();
   var saveSheet = getOrCreateSheet(ss, 'Saves', ['Code', 'StateJSON', 'UpdatedAt']);
   var data = saveSheet.getDataRange().getValues();
-  for (var i = 1; i < data.length; i++) {
+  for (var i = 1; i &lt; data.length; i++) {
     if (String(data[i][0]).toUpperCase() === code) {
       return ContentService.createTextOutput(JSON.stringify({
         status: 'ok',
@@ -687,7 +811,7 @@ function doGet(e) {
         </div>
     </div>
 
-    <!-- ==================== 彈窗 4：通用訊息確認框 ==================== -->
+    <!-- ==================== 彈窗 5：通用訊息確認框 ==================== -->
     <div id="custom-dialog" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
         <div class="rpg-panel w-full max-w-md p-4 text-center">
             <h3 id="dialog-title" class="text-base font-bold text-amber-400 mb-2">提示</h3>
@@ -699,7 +823,7 @@ function doGet(e) {
 <script>
 /**
  * ============================================================================
- * 1. 核心常數、怪物圖鑑、21 件階梯式裝備庫與精鍊系統參數
+ * 1. 核心常數、怪物圖鑑、21 件階梯式裝備庫與試煉稀有道具
  * ============================================================================
  */
 const MAP_SIZE = 18;
@@ -738,6 +862,38 @@ const ITEM_DB = {
     'potion_mp': { id: 'potion_mp', name: '魔力靈藥', type: 'consumable', desc: '恢復 22 點魔力值', healMp: 22, icon: 'fa-bottle-droplet', color: 'text-sky-400' },
     'elixir': { id: 'elixir', name: '聖靈藥劑', type: 'consumable', desc: '完全恢復 HP 與 MP', fullRestore: true, icon: 'fa-wine-bottle', color: 'text-amber-400' },
 
+    // 【智慧試煉專屬 6 大稀有獎勵道具】
+    'undying_totem': {
+        id: 'undying_totem', name: '不死圖騰', type: 'consumable', isTotem: true,
+        desc: '持有被動效果：陣亡時自動消耗並復活（恢復 50% 血魔）',
+        icon: 'fa-ankh', color: 'text-amber-300'
+    },
+    'scroll_max_hp20': {
+        id: 'scroll_max_hp20', name: '最大血量up20', type: 'consumable',
+        desc: '永久提升最大生命值 (Max HP) +20 並恢復 20 HP',
+        permHp: 20, icon: 'fa-heart-circle-plus', color: 'text-rose-400'
+    },
+    'scroll_max_atk10': {
+        id: 'scroll_max_atk10', name: '最大攻up10', type: 'consumable',
+        desc: '永久提升基礎物理攻擊 (ATK) +10',
+        permAtk: 10, icon: 'fa-hand-fist', color: 'text-amber-400'
+    },
+    'scroll_max_matk10': {
+        id: 'scroll_max_matk10', name: '最大魔攻up10', type: 'consumable',
+        desc: '永久提升基礎魔法攻擊 (MAG) +10',
+        permMatk: 10, icon: 'fa-hat-wizard', color: 'text-sky-400'
+    },
+    'scroll_max_def10': {
+        id: 'scroll_max_def10', name: '最大def up10', type: 'consumable',
+        desc: '永久提升基礎物理防禦 (DEF) +10',
+        permDef: 10, icon: 'fa-shield-halved', color: 'text-emerald-400'
+    },
+    'scroll_level_up1': {
+        id: 'scroll_level_up1', name: 'level up1', type: 'consumable',
+        desc: '立即提升 1 個角色等級並完全恢復 HP / MP',
+        levelUp: 1, icon: 'fa-angles-up', color: 'text-purple-400'
+    },
+
     // 【第 1 階：B1F+ 開放】
     'wp_rust_sword': { id: 'wp_rust_sword', name: '生鏽短劍', type: 'weapon', minFloor: 1, atk: 3, matk: 0, icon: 'fa-khanda', color: 'text-stone-300' },
     'wp_apprentice_wand': { id: 'wp_apprentice_wand', name: '學徒木杖', type: 'weapon', minFloor: 1, atk: 1, matk: 4, icon: 'fa-wand-sparkles', color: 'text-sky-300' },
@@ -772,12 +928,22 @@ const ITEM_DB = {
     'ar_celestial_robe': { id: 'ar_celestial_robe', name: '蒼穹星辰神裝', type: 'armor', minFloor: 25, def: 38, icon: 'fa-crown', color: 'text-amber-300' }
 };
 
+const CHALLENGE_REWARD_IDS = [
+    'undying_totem',
+    'scroll_max_hp20',
+    'scroll_max_atk10',
+    'scroll_max_matk10',
+    'scroll_max_def10',
+    'scroll_level_up1'
+];
+
 let gameState = {
     floor: 1,
     cleared100: false,
     rebornCount: 0,
     stepsOnFloor: 0,
     miniBossSpawnedOnFloor: false,
+    challengedOnFloor: false,
     player: {
         x: 2, y: 2,
         lv: 1, exp: 0, nextExp: 20,
@@ -823,13 +989,15 @@ let animState = {
  */
 function findItemIdByName(nameStr) {
     if (!nameStr) return null;
-    // 去除可能殘留的 "+1" 等字尾再反查
     const cleanName = String(nameStr).replace(/\s*\+\d+$/, '').trim();
     return Object.keys(ITEM_DB).find(k => ITEM_DB[k].name === cleanName) || null;
 }
 
 function normalizeLegacyEquipIds(stateObj) {
     if (!stateObj || !stateObj.player) return;
+    if (typeof stateObj.challengedOnFloor !== 'boolean') {
+        stateObj.challengedOnFloor = false;
+    }
     const p = stateObj.player;
 
     if (p.weapon) {
@@ -929,6 +1097,302 @@ function updateTierBadge() {
     const unlockedCount = getUnlockedEquipKeys(gameState.floor).length;
     const tier = Math.min(6, Math.floor(gameState.floor / 5) + 1);
     document.getElementById('gear-tier-badge').textContent = `裝備池：第 ${tier} 階 (${unlockedCount}/21件)`;
+}
+
+/**
+ * ============================================================================
+ * 1.8 深淵智慧試煉（每層限 1 次・十題選擇題挑戰與 Google Sheet 題庫串接）
+ * ============================================================================
+ */
+let cachedQuizBank = null;
+let quizSession = {
+    active: false,
+    questions: [],
+    currentIndex: 0,
+    correctCount: 0,
+    locked: false
+};
+
+// 備援題庫（當尚未建立 Quiz 工作表或連線失敗時自動啟用）
+const FALLBACK_QUIZ_BANK = [
+    { subject: '奇幻常識', answer: '奧術火球', question: '深淵編年史中，消耗 8 點魔力並可無視敵方防禦的經典法術為何？' },
+    { subject: '自然科學', answer: '氧氣', question: '人類呼吸時，肺泡主要進行氣體交換並吸收進入血液的氣體為何？' },
+    { subject: '歷史文化', answer: '鄭成功', question: '西元 1662 年擊敗荷蘭東印度公司並收復臺灣的歷史人物是誰？' },
+    { subject: '地理知識', answer: '玉山', question: '臺灣海拔最高、同時也是東北亞第一高峰的山脈主峰為何？' },
+    { subject: '數學邏輯', answer: '144', question: '12 的平方（12 × 12）等於多少？' },
+    { subject: '資訊科技', answer: 'HTML', question: '用來建構網頁基本結構與標籤的標準標記語言簡稱為何？' },
+    { subject: '地球科學', answer: '板塊擠壓', question: '臺灣位處歐亞板塊與菲律賓海板塊交界處，地震頻繁的主要成因為何？' },
+    { subject: '文學常識', answer: '李白', question: '唐代詩人中享有「詩仙」美譽、寫下《靜夜思》的是哪一位？' },
+    { subject: '物理科學', answer: '牛頓', question: '提出萬有引力定律與三大運動定律的英國物理學家是誰？' },
+    { subject: '生物科學', answer: '粒線體', question: '真核細胞中負責進行有氧呼吸並產生主要能量 ATP 的胞器為何？' },
+    { subject: '天文知識', answer: '木星', question: '太陽系八大行星中，體積與質量最龐大的氣態巨行星是哪一顆？' },
+    { subject: '化學基礎', answer: 'H2O', question: '純水由兩個氫原子與一個氧原子組成，其化學式為何？' }
+];
+
+async function fetchQuizBankFromGAS() {
+    const gasUrl = getGasUrl();
+    if (gasUrl) {
+        try {
+            const res = await fetch(`${gasUrl}?action=get_quiz`);
+            const data = await res.json();
+            if (data.status === 'ok' && Array.isArray(data.questions) && data.questions.length > 0) {
+                cachedQuizBank = data.questions;
+                return cachedQuizBank;
+            }
+        } catch (err) {
+            console.warn('讀取 Google Sheet Quiz 題庫失敗，改用備援題庫:', err);
+        }
+    }
+    return FALLBACK_QUIZ_BANK;
+}
+
+/**
+ * 解析題目文字與生成四選一選項：
+ * 1. 若題目本身已包含 (A)...(B)...(C)...(D)... 格式，自動拆解選項並比對答案；
+ * 2. 否則從同科目（或全題庫）中隨機挑選 3 個不重複的答案作為干擾項，與正確答案洗牌。
+ */
+function buildMultipleChoiceQuestion(qItem, allBank) {
+    const rawQ = String(qItem.question || '').trim();
+    const rawAns = String(qItem.answer || '').trim();
+    const subject = String(qItem.subject || '綜合知識').trim();
+
+    // 嘗試偵測題目內建選項格式，例如 (A) xxx (B) xxx (C) xxx (D) xxx 或 A. xxx B. xxx
+    const inlineRegex = /[\(（]?([A-Da-d])[\)）\.、]\s*([^\(（A-Da-d\n]+)/g;
+    const matches = [...rawQ.matchAll(inlineRegex)];
+    if (matches.length >= 4) {
+        const firstIdx = rawQ.indexOf(matches[0][0]);
+        const cleanQuestion = firstIdx > 0 ? rawQ.slice(0, firstIdx).trim() : rawQ;
+        const parsedOptions = matches.slice(0, 4).map(m => ({
+            letter: m[1].toUpperCase(),
+            text: m[2].trim()
+        }));
+
+        // 比對答案是字母 (A/B/C/D) 或選項文字
+        const upperAns = rawAns.toUpperCase();
+        let correctText = rawAns;
+        const byLetter = parsedOptions.find(o => o.letter === upperAns);
+        if (byLetter) {
+            correctText = byLetter.text;
+        } else {
+            const byText = parsedOptions.find(o => o.text === rawAns || rawAns.includes(o.text));
+            if (byText) correctText = byText.text;
+        }
+
+        const shuffled = parsedOptions.map(o => o.text).sort(() => Math.random() - 0.5);
+        return {
+            subject,
+            question: cleanQuestion,
+            options: shuffled,
+            correctAnswer: correctText
+        };
+    }
+
+    // 從題庫動態組裝 4 個選項（優先同科目干擾項，不足則補全庫干擾項）
+    const sameSubjectDistractors = allBank
+        .filter(item => item.subject === subject && String(item.answer).trim() !== rawAns)
+        .map(item => String(item.answer).trim());
+
+    const otherDistractors = allBank
+        .filter(item => String(item.answer).trim() !== rawAns)
+        .map(item => String(item.answer).trim());
+
+    const uniquePool = [...new Set([...sameSubjectDistractors.sort(() => Math.random() - 0.5), ...otherDistractors.sort(() => Math.random() - 0.5)])];
+    const distractors = uniquePool.slice(0, 3);
+
+    // 若題庫總題數極少導致不足 3 個干擾項，補上通用干擾項
+    const genericFillers = ['以上皆非', '無法判定', '條件不足', '沒有正確答案'];
+    for (let f of genericFillers) {
+        if (distractors.length >= 3) break;
+        if (f !== rawAns && !distractors.includes(f)) {
+            distractors.push(f);
+        }
+    }
+
+    const options = [rawAns, ...distractors].sort(() => Math.random() - 0.5);
+    return {
+        subject,
+        question: rawQ,
+        options,
+        correctAnswer: rawAns
+    };
+}
+
+async function openChallengeModal() {
+    if (gameState.player.hp <= 0 || animState.isRollingDice) return;
+
+    if (gameState.inCombat) {
+        addLog('戰鬥中無法分心接受智慧試煉！請先擊敗眼前的敵人。', 'text-amber-400');
+        return;
+    }
+
+    if (gameState.challengedOnFloor) {
+        addLog(`你在地下 ${gameState.floor} 層已經完成過智慧試煉了，前往下一層後可再次挑戰！`, 'text-stone-400');
+        return;
+    }
+
+    // 標記本層已使用挑戰機會
+    gameState.challengedOnFloor = true;
+    updateUI();
+
+    const modal = document.getElementById('challenge-modal');
+    const loadingView = document.getElementById('quiz-loading-view');
+    const questionView = document.getElementById('quiz-question-view');
+    const resultView = document.getElementById('quiz-result-view');
+
+    loadingView.classList.remove('hidden');
+    questionView.classList.add('hidden');
+    resultView.classList.add('hidden');
+    document.getElementById('quiz-progress-badge').textContent = '題庫連線中...';
+    modal.classList.remove('hidden');
+
+    const bank = await fetchQuizBankFromGAS();
+
+    // 隨機抽選最多 10 題（若題庫不足 10 題則循環補齊至 10 題）
+    const shuffledBank = [...bank].sort(() => Math.random() - 0.5);
+    const pickedRaw = [];
+    for (let i = 0; i < 10; i++) {
+        pickedRaw.push(shuffledBank[i % shuffledBank.length]);
+    }
+
+    const preparedQuestions = pickedRaw.map(q => buildMultipleChoiceQuestion(q, bank));
+
+    quizSession = {
+        active: true,
+        questions: preparedQuestions,
+        currentIndex: 0,
+        correctCount: 0,
+        locked: false
+    };
+
+    loadingView.classList.add('hidden');
+    questionView.classList.remove('hidden');
+    renderCurrentQuizQuestion();
+}
+
+function renderCurrentQuizQuestion() {
+    const idx = quizSession.currentIndex;
+    const total = quizSession.questions.length;
+    const qObj = quizSession.questions[idx];
+
+    document.getElementById('quiz-progress-badge').textContent = `第 ${idx + 1} / ${total} 題`;
+    document.getElementById('quiz-subject-tag').textContent = `科目：${qObj.subject}`;
+    document.getElementById('quiz-score-tag').textContent = `目前答對：${quizSession.correctCount} / ${total} 題`;
+    document.getElementById('quiz-progress-bar').style.width = `${((idx + 1) / total) * 100}%`;
+    document.getElementById('quiz-question-text').textContent = qObj.question;
+
+    const feedbackBar = document.getElementById('quiz-feedback-bar');
+    feedbackBar.classList.add('hidden');
+
+    const container = document.getElementById('quiz-options-container');
+    container.innerHTML = '';
+
+    const letters = ['A', 'B', 'C', 'D'];
+    qObj.options.forEach((optText, optIdx) => {
+        const btn = document.createElement('button');
+        btn.className = 'rpg-btn w-full text-left px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-bold flex items-center gap-2.5 transition-all';
+        btn.innerHTML = `
+            <span class="w-6 h-6 rounded-md bg-stone-950 border border-amber-600/70 text-amber-300 font-mono-code flex items-center justify-center shrink-0">
+                ${letters[optIdx] || optIdx + 1}
+            </span>
+            <span class="leading-snug">${escapeHtml(optText)}</span>
+        `;
+        btn.onclick = () => submitQuizAnswer(optText, btn);
+        container.appendChild(btn);
+    });
+}
+
+function submitQuizAnswer(selectedText, clickedBtn) {
+    if (!quizSession.active || quizSession.locked) return;
+    quizSession.locked = true;
+
+    const qObj = quizSession.questions[quizSession.currentIndex];
+    const isCorrect = selectedText === qObj.correctAnswer;
+    const feedbackBar = document.getElementById('quiz-feedback-bar');
+    const allBtns = document.querySelectorAll('#quiz-options-container button');
+
+    allBtns.forEach(b => {
+        b.disabled = true;
+        const labelText = b.querySelector('span:last-child').textContent;
+        if (labelText === qObj.correctAnswer) {
+            b.classList.add('border-emerald-400', 'bg-emerald-950/70', 'text-emerald-200');
+        }
+    });
+
+    if (isCorrect) {
+        quizSession.correctCount++;
+        clickedBtn.classList.add('ring-2', 'ring-emerald-400');
+        feedbackBar.className = 'rounded-lg p-2.5 text-xs font-bold text-center bg-emerald-950/80 border border-emerald-500 text-emerald-300';
+        feedbackBar.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> 回答正確！目前累積答對 ${quizSession.correctCount} 題！`;
+    } else {
+        clickedBtn.classList.add('border-rose-500', 'bg-rose-950/70', 'text-rose-200');
+        feedbackBar.className = 'rounded-lg p-2.5 text-xs font-bold text-center bg-rose-950/80 border border-rose-500 text-rose-300';
+        feedbackBar.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1"></i> 答錯了！正確答案為：【${escapeHtml(qObj.correctAnswer)}】`;
+    }
+    feedbackBar.classList.remove('hidden');
+
+    document.getElementById('quiz-score-tag').textContent = `目前答對：${quizSession.correctCount} / ${quizSession.questions.length} 題`;
+
+    setTimeout(() => {
+        quizSession.locked = false;
+        quizSession.currentIndex++;
+        if (quizSession.currentIndex < quizSession.questions.length) {
+            renderCurrentQuizQuestion();
+        } else {
+            finishQuizChallenge();
+        }
+    }, 950);
+}
+
+function finishQuizChallenge() {
+    quizSession.active = false;
+    const correct = quizSession.correctCount;
+    const total = quizSession.questions.length;
+    const winChance = Math.round((correct / total) * 100);
+    const wonReward = correct > 0 && (Math.random() * 100 < winChance);
+
+    document.getElementById('quiz-progress-badge').textContent = '試煉結算';
+    document.getElementById('quiz-question-view').classList.add('hidden');
+    document.getElementById('quiz-result-view').classList.remove('hidden');
+
+    const iconEl = document.getElementById('quiz-result-icon');
+    const titleEl = document.getElementById('quiz-result-title');
+    const descEl = document.getElementById('quiz-result-desc');
+    const rewardCard = document.getElementById('quiz-reward-card');
+
+    if (wonReward) {
+        const rewardId = CHALLENGE_REWARD_IDS[Math.floor(Math.random() * CHALLENGE_REWARD_IDS.length)];
+        const rewardInfo = ITEM_DB[rewardId];
+        addItemToBag(rewardId, 1);
+
+        iconEl.innerHTML = '<i class="fa-solid fa-crown"></i>';
+        iconEl.className = 'w-16 h-16 mx-auto rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-amber-300 text-3xl shadow-lg';
+        titleEl.textContent = '試煉通過・神明賜福！';
+        titleEl.className = 'text-lg font-black text-amber-300';
+        descEl.textContent = `你在 10 道試煉題中答對了 ${correct} 題（獲獎機率 ${winChance}%），\n成功通過深淵古神的智慧考驗，獲得秘寶獎勵！`;
+
+        document.getElementById('quiz-reward-name').textContent = rewardInfo.name;
+        document.getElementById('quiz-reward-effect').textContent = rewardInfo.desc;
+        rewardCard.classList.remove('hidden');
+
+        spawnParticles(140, 75, '#fde047', 35);
+        addLog(`🎓 【智慧試煉】B${gameState.floor}F 挑戰答對 ${correct}/${total} 題，獲得秘寶【${rewardInfo.name}】！`, 'text-amber-300 font-black');
+    } else {
+        iconEl.innerHTML = '<i class="fa-solid fa-book-open"></i>';
+        iconEl.className = 'w-16 h-16 mx-auto rounded-full bg-stone-800 border-2 border-stone-600 flex items-center justify-center text-stone-400 text-3xl';
+        titleEl.textContent = '試煉結束・差一步之遙';
+        titleEl.className = 'text-lg font-black text-stone-300';
+        descEl.textContent = `你在 10 道試煉題中答對了 ${correct} 題（獲獎機率 ${winChance}%），\n這次未能獲得古神秘寶。深入下一層後可再次發起挑戰！`;
+        rewardCard.classList.add('hidden');
+
+        addLog(`🎓 【智慧試煉】B${gameState.floor}F 挑戰答對 ${correct}/${total} 題，未能抽中秘寶（下層可再戰）。`, 'text-stone-400');
+    }
+
+    updateUI();
+}
+
+function closeChallengeModal() {
+    document.getElementById('challenge-modal').classList.add('hidden');
+    updateUI();
 }
 
 /**
@@ -1085,6 +1549,7 @@ function generateFloor(floorNum) {
     gameState.currentEnemy = null;
     gameState.stepsOnFloor = 0;
     gameState.miniBossSpawnedOnFloor = false;
+    gameState.challengedOnFloor = false;
     animState.mode = 'explore';
 
     revealFogAroundPlayer();
@@ -1142,10 +1607,16 @@ function getDiceOutcome(point) {
 }
 
 function setActionButtonsDisabled(disabled) {
-    const ids = ['btn-attack', 'btn-magic', 'btn-bag', 'btn-stairs', 'btn-up', 'btn-down', 'btn-left', 'btn-right'];
+    const ids = ['btn-attack', 'btn-magic', 'btn-bag', 'btn-stairs', 'btn-up', 'btn-down', 'btn-left', 'btn-right', 'btn-challenge'];
     ids.forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.disabled = disabled;
+        if (el) {
+            if (id === 'btn-challenge') {
+                el.disabled = disabled || gameState.challengedOnFloor || gameState.inCombat;
+            } else {
+                el.disabled = disabled;
+            }
+        }
     });
 }
 
@@ -1501,7 +1972,7 @@ function descendFloor() {
     } else if (gameState.floor === 101) {
         addLog('🌌 歡迎來到【無盡深淵模式 B101F+】！這裡沒有盡頭，唯有不斷突破極限！', 'text-cyan-300 font-bold');
     } else {
-        addLog(`踏入【地下 ${gameState.floor} 層 (B${gameState.floor}F)】，生命恢復 12 點、魔力恢復 10 點！`, 'text-cyan-300 font-bold');
+        addLog(`踏入【地下 ${gameState.floor} 層 (B${gameState.floor}F)】，生命恢復 12 點、魔力恢復 10 點！智慧試煉次數已重置！`, 'text-cyan-300 font-bold');
     }
     updateUI();
 }
@@ -1550,7 +2021,6 @@ function acquireEquipmentOrRefine(itemKey, sourceLabel = '寶箱') {
     let targetEquip = null;
     let locationName = '';
 
-    // 1. 優先檢查是否與身上「已裝備」的武器或防具相同（同時比對 id 與 name，相容舊存檔）
     if (info.type === 'weapon' && isSameEquipment(p.weapon, itemKey)) {
         if (!p.weapon.id) p.weapon.id = itemKey;
         targetEquip = p.weapon;
@@ -1560,7 +2030,6 @@ function acquireEquipmentOrRefine(itemKey, sourceLabel = '寶箱') {
         targetEquip = p.armor;
         locationName = '身穿';
     } else {
-        // 2. 其次檢查「行囊中」是否已有相同裝備（若有複數件則挑選精鍊最高的那一件進行強化）
         const matchingSlots = p.inventory.filter(s => s.id === itemKey || s.name === info.name);
         if (matchingSlots.length > 0) {
             matchingSlots.sort((a, b) => (b.refine || 0) - (a.refine || 0));
@@ -1571,7 +2040,6 @@ function acquireEquipmentOrRefine(itemKey, sourceLabel = '寶箱') {
         }
     }
 
-    // 若無重複裝備，直接作為獨立裝備欄位放入行囊
     if (!targetEquip) {
         addItemToBag(itemKey, 1, 0);
         addLog(`${sourceLabel}獲得新裝備【${info.name}】！`, 'text-amber-300 font-bold');
@@ -1608,6 +2076,23 @@ function addItemToBag(itemId, count = 1, refine = 0) {
     } else {
         gameState.player.inventory.push({ id: itemId, count: 1, refine: refine || 0 });
     }
+}
+
+function grantLevelUp(levels = 1) {
+    const p = gameState.player;
+    for (let i = 0; i < levels; i++) {
+        p.lv++;
+        p.nextExp = Math.round(p.nextExp * 1.35);
+        p.maxHp += 13;
+        p.hp = p.maxHp;
+        p.maxMp += 6;
+        p.mp = p.maxMp;
+        p.baseAtk += 2;
+        p.baseMatk += 3;
+        p.baseDef += 1;
+    }
+    spawnParticles(90, 80, '#fbbf24', 32);
+    addLog(`✨ 升級了！達到 LV.${p.lv}！全屬性提升且生命魔力完全恢復！`, 'text-amber-300 font-bold');
 }
 
 // 物理攻擊
@@ -1762,17 +2247,7 @@ function handleEnemyDefeated(enemy) {
     p.exp += enemy.exp;
     while (p.exp >= p.nextExp) {
         p.exp -= p.nextExp;
-        p.lv++;
-        p.nextExp = Math.round(p.nextExp * 1.35);
-        p.maxHp += 13;
-        p.hp = p.maxHp;
-        p.maxMp += 6;
-        p.mp = p.maxMp;
-        p.baseAtk += 2;
-        p.baseMatk += 3;
-        p.baseDef += 1;
-        spawnParticles(90, 80, '#fbbf24', 32);
-        addLog(`✨ 升級了！達到 LV.${p.lv}！全屬性提升且生命魔力完全恢復！`, 'text-amber-300 font-bold');
+        grantLevelUp(1);
     }
 
     if (enemy.isFinalBoss) {
@@ -1787,11 +2262,29 @@ function handleEnemyDefeated(enemy) {
 
 /**
  * ============================================================================
- * 3.8 陣亡判定與「超過第 3 層可繼承等級轉生」系統
+ * 3.8 陣亡判定（優先觸發「不死圖騰」自動復活，其次可「繼承等級轉生」）
  * ============================================================================
  */
 function checkPlayerDeath() {
     if (gameState.player.hp <= 0) {
+        const p = gameState.player;
+        const totemIndex = p.inventory.findIndex(slot => slot.id === 'undying_totem' && slot.count > 0);
+
+        if (totemIndex !== -1) {
+            p.inventory[totemIndex].count--;
+            if (p.inventory[totemIndex].count <= 0) {
+                p.inventory.splice(totemIndex, 1);
+            }
+            p.hp = Math.max(1, Math.round(p.maxHp * 0.5));
+            p.mp = Math.max(1, Math.round(p.maxMp * 0.5));
+            triggerFlash('rgba(251, 191, 36, 0.55)');
+            spawnParticles(85, 75, '#fde047', 40);
+            spawnFloatingText('不死圖騰發動!', 80, 50, '#fde047');
+            addLog(`✨ 【不死圖騰】迸發出璀璨金光抵擋了致命一擊！圖騰碎裂並為你恢復至 ${p.hp} HP / ${p.mp} MP！`, 'text-amber-300 font-black');
+            updateUI();
+            return;
+        }
+
         animState.mode = 'gameover';
         addLog('💀 你的意識逐漸模糊，倒在了深淵地城之中...', 'text-rose-500 font-bold');
 
@@ -2017,7 +2510,7 @@ function warpToFloor99Test() {
 
 /**
  * ============================================================================
- * 5. 物品欄系統（支援同款裝備顯示「精鍊」按鈕與換裝完整保留）
+ * 5. 物品欄系統（支援同款裝備精鍊、試煉 6 大稀有道具使用與不死圖騰被動提示）
  * ============================================================================
  */
 function openInventoryModal() {
@@ -2070,7 +2563,6 @@ function renderInventory() {
             ? `<span class="text-amber-400">x${slot.count}</span>`
             : (rLv > 0 ? `<span class="text-amber-300 font-mono-code">[+${rLv}]</span>` : '');
 
-        // 檢查是否與身上穿戴的裝備同款
         const isSameAsEquipped =
             (info.type === 'weapon' && isSameEquipment(p.weapon, info.id)) ||
             (info.type === 'armor' && isSameEquipment(p.armor, info.id));
@@ -2079,7 +2571,10 @@ function renderInventory() {
         let btnClass = 'rpg-btn';
         let subHint = displayDesc;
 
-        if (info.type === 'consumable') {
+        if (info.isTotem) {
+            btnLabel = '被動守護';
+            btnClass = 'rpg-btn opacity-80';
+        } else if (info.type === 'consumable') {
             btnLabel = '使用';
         } else if (isSameAsEquipped) {
             const curRefine = info.type === 'weapon' ? wEff.refine : aEff.refine;
@@ -2091,7 +2586,7 @@ function renderInventory() {
         }
 
         const row = document.createElement('div');
-        row.className = `flex items-center justify-between bg-stone-900/90 border ${isSameAsEquipped ? 'border-amber-600/70' : 'border-stone-800'} p-2 rounded-lg`;
+        row.className = `flex items-center justify-between bg-stone-900/90 border ${isSameAsEquipped || info.isTotem ? 'border-amber-600/70' : 'border-stone-800'} p-2 rounded-lg`;
         row.innerHTML = `
             <div class="flex items-center gap-2.5 min-w-0">
                 <div class="w-8 h-8 rounded bg-stone-950 border border-stone-700 flex items-center justify-center shrink-0 ${info.color}">
@@ -2099,7 +2594,7 @@ function renderInventory() {
                 </div>
                 <div class="min-w-0">
                     <div class="text-xs font-bold text-stone-200 truncate">${displayName} ${countBadge}</div>
-                    <div class="text-[11px] ${isSameAsEquipped ? 'text-amber-300/90' : 'text-stone-400'} truncate">${subHint}</div>
+                    <div class="text-[11px] ${isSameAsEquipped || info.isTotem ? 'text-amber-300/90' : 'text-stone-400'} truncate">${subHint}</div>
                 </div>
             </div>
             <button onclick="useInventoryItem(${idx})" class="${btnClass} px-2.5 py-1 rounded text-xs font-bold shrink-0 ml-2">
@@ -2119,6 +2614,11 @@ function useInventoryItem(index) {
     if (!info) return;
     const slotRefine = slot.refine || 0;
 
+    if (info.isTotem) {
+        addLog('【不死圖騰】屬於被動護身秘寶，只需放在行囊中，陣亡時便會自動消耗並復活！', 'text-amber-300');
+        return;
+    }
+
     if (info.type === 'consumable') {
         if (info.healHp) {
             p.hp = Math.min(p.maxHp, p.hp + info.healHp);
@@ -2136,16 +2636,40 @@ function useInventoryItem(index) {
             addLog(`飲用了【${info.name}】，生命與魔力完全恢復！`, 'text-amber-300 font-bold');
             spawnFloatingText(`MAX RESTORE!`, 80, 65, '#fbbf24');
         }
+        if (info.permHp) {
+            p.maxHp += info.permHp;
+            p.hp += info.permHp;
+            addLog(`使用了【${info.name}】，最大生命值永久提升 +${info.permHp}！`, 'text-rose-300 font-bold');
+            spawnFloatingText(`MAX HP +${info.permHp}!`, 80, 60, '#fb7185');
+        }
+        if (info.permAtk) {
+            p.baseAtk += info.permAtk;
+            addLog(`使用了【${info.name}】，基礎物理攻擊 (ATK) 永久提升 +${info.permAtk}！`, 'text-amber-300 font-bold');
+            spawnFloatingText(`ATK +${info.permAtk}!`, 80, 60, '#fbbf24');
+        }
+        if (info.permMatk) {
+            p.baseMatk += info.permMatk;
+            addLog(`使用了【${info.name}】，基礎魔法攻擊 (MAG) 永久提升 +${info.permMatk}！`, 'text-sky-300 font-bold');
+            spawnFloatingText(`MAG +${info.permMatk}!`, 80, 60, '#38bdf8');
+        }
+        if (info.permDef) {
+            p.baseDef += info.permDef;
+            addLog(`使用了【${info.name}】，基礎物理防禦 (DEF) 永久提升 +${info.permDef}！`, 'text-emerald-300 font-bold');
+            spawnFloatingText(`DEF +${info.permDef}!`, 80, 60, '#34d399');
+        }
+        if (info.levelUp) {
+            addLog(`使用了【${info.name}】，神聖力量湧入體內！`, 'text-purple-300 font-bold');
+            grantLevelUp(info.levelUp);
+        }
+
         slot.count--;
         if (slot.count <= 0) p.inventory.splice(index, 1);
     } else if (info.type === 'weapon') {
-        // 若行囊裝備與身上手持武器同款 -> 執行消耗精鍊！
         if (isSameEquipment(p.weapon, info.id)) {
             if (!p.weapon.id) p.weapon.id = info.id;
             p.inventory.splice(index, 1);
             executeEquipRefineAttempt(p.weapon, info, '手持', '消耗行囊');
         } else {
-            // 不同款武器 -> 正常換裝，換下來的舊武器完整保留在行囊中
             const prevWeaponId = p.weapon.id || findItemIdByName(p.weapon.name) || 'wp_rust_sword';
             const prevWeaponRefine = p.weapon.refine || 0;
             const prevWeaponFullName = formatEquipName(p.weapon);
@@ -2167,13 +2691,11 @@ function useInventoryItem(index) {
             );
         }
     } else if (info.type === 'armor') {
-        // 若行囊防具與身上身穿防具同款 -> 執行消耗精鍊！
         if (isSameEquipment(p.armor, info.id)) {
             if (!p.armor.id) p.armor.id = info.id;
             p.inventory.splice(index, 1);
             executeEquipRefineAttempt(p.armor, info, '身穿', '消耗行囊');
         } else {
-            // 不同款防具 -> 正常換裝，換下來的舊防具完整保留在行囊中
             const prevArmorId = p.armor.id || findItemIdByName(p.armor.name) || 'ar_cloth';
             const prevArmorRefine = p.armor.refine || 0;
             const prevArmorFullName = formatEquipName(p.armor);
@@ -2246,10 +2768,11 @@ function saveGasUrl() {
         return;
     }
     localStorage.setItem(GAS_STORAGE_KEY, val);
+    cachedQuizBank = null;
     updateConnectionStatusUI();
     closeGasModal();
     fetchHallOfFame();
-    addLog(val ? '已更新 GAS 雲端網址並同步勇者殿堂！' : '已切換為本地模擬存檔模式。', 'text-amber-300');
+    addLog(val ? '已更新 GAS 雲端網址並重置題庫快取！' : '已切換為本地模擬存檔模式。', 'text-amber-300');
 }
 
 function copyGasCode() {
@@ -2260,7 +2783,7 @@ function copyGasCode() {
     tempArea.select();
     document.execCommand('copy');
     document.body.removeChild(tempArea);
-    showDialog('複製成功', '完整的 Code.gs 後端程式碼已複製到剪貼簿！');
+    showDialog('複製成功', '完整的 Code.gs 後端程式碼（含 Quiz 題庫讀取）已複製到剪貼簿！');
 }
 
 async function saveGame() {
@@ -2344,7 +2867,6 @@ async function loadGame() {
             }
         }
 
-        // 自動補齊舊存檔中缺少的裝備 id 與精鍊欄位
         normalizeLegacyEquipIds(loadedState);
 
         gameState = loadedState;
@@ -2841,6 +3363,32 @@ function updateUI() {
         headerStatus.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-stone-900 border border-amber-600/50 text-amber-300';
     }
 
+    // 不死圖騰狀態徽章
+    const totemSlot = p.inventory.find(s => s.id === 'undying_totem' && s.count > 0);
+    const totemBadge = document.getElementById('totem-badge');
+    if (totemSlot) {
+        totemBadge.innerHTML = `<i class="fa-solid fa-ankh mr-0.5"></i>圖騰x${totemSlot.count}`;
+        totemBadge.classList.remove('hidden');
+    } else {
+        totemBadge.classList.add('hidden');
+    }
+
+    // 更新中央「挑戰」按鈕狀態（每層限 1 次）
+    const challengeBtn = document.getElementById('btn-challenge');
+    const challengeCountEl = document.getElementById('btn-challenge-count');
+    const challengeHintEl = document.getElementById('challenge-status-hint');
+    if (challengeBtn && challengeCountEl) {
+        if (gameState.challengedOnFloor) {
+            challengeBtn.disabled = true;
+            challengeCountEl.textContent = '0/1';
+            if (challengeHintEl) challengeHintEl.textContent = '試煉挑戰：本層已完成';
+        } else {
+            challengeBtn.disabled = animState.isRollingDice || gameState.inCombat;
+            challengeCountEl.textContent = '1/1';
+            if (challengeHintEl) challengeHintEl.textContent = '試煉挑戰：本層可挑戰 1 次';
+        }
+    }
+
     if (gameState.cleared100) {
         document.getElementById('endless-badge').classList.remove('hidden');
     } else {
@@ -3034,6 +3582,7 @@ function initNewGame(inheritLevel = false) {
         rebornCount: nextRebornCount,
         stepsOnFloor: 0,
         miniBossSpawnedOnFloor: false,
+        challengedOnFloor: false,
         player: startPlayer,
         map: [],
         explored: [],
@@ -3052,7 +3601,7 @@ function initNewGame(inheritLevel = false) {
     } else {
         addLog('你點燃火把踏入深淵地城第一層（18×18 大迷宮），目標直指地下 100 層的【深淵混沌魔龍皇】！', 'text-amber-300 font-bold');
     }
-    addLog('規則提示：視界窗底部可隨時查看敵我攻防數值；行囊中與身上同款的裝備可點擊「精鍊」消耗強化！', 'text-stone-400');
+    addLog('規則提示：點擊方向鍵中央的「挑戰」鈕（每層限 1 次）完成十題選擇題試煉，有機會獲得不死圖騰與永久強化秘寶！', 'text-stone-400');
     updateUI();
 }
 
@@ -3060,6 +3609,7 @@ window.addEventListener('keydown', (e) => {
     if (animState.isRollingDice) return;
     if (document.activeElement.tagName === 'INPUT') return;
     if (!document.getElementById('inventory-modal').classList.contains('hidden')) return;
+    if (!document.getElementById('challenge-modal').classList.contains('hidden')) return;
     if (!document.getElementById('gas-modal').classList.contains('hidden')) return;
     if (!document.getElementById('victory-100-modal').classList.contains('hidden')) return;
     if (!document.getElementById('custom-dialog').classList.contains('hidden')) return;
