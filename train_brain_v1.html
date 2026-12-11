@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>極速心算道場 — 手寫速算挑戰</title>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --gold: #fbbf24;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 24px 16px;
+    }
+
+    /* 主版面：左側遊戲區 + 右側排行榜 */
+    .layout {
+      width: 100%;
+      max-width: 1120px;
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 26px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.35);
+    }
+
+    /* 左側主畫面 */
+    .game-panel { text-align: center; }
+    h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 1px; }
+    .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+    .status-badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      background: rgba(59, 130, 246, 0.15);
+      color: #60a5fa;
+      margin-bottom: 20px;
+    }
+    .status-badge.ready { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
+    .mode-btn {
+      background: #0f172a;
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 12px;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .mode-btn:hover:not(:disabled) { border-color: var(--primary); transform: translateY(-2px); }
+    .mode-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .mode-btn .num { font-size: 32px; font-weight: 800; color: #60a5fa; display: block; }
+    .mode-btn .desc { font-size: 13px; color: var(--muted); margin-top: 4px; display: block; }
+
+    .rank-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+      background: #0f172a;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .rank-table th, .rank-table td { padding: 8px 12px; border-bottom: 1px solid #1e293b; }
+    .rank-table th { color: var(--muted); font-weight: 600; }
+
+    /* 遊戲進行畫面 */
+    .hidden { display: none !important; }
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.2s; }
+
+    /* 題目顯示區（目前題目 + 下一題預覽） */
+    .question-row {
+      display: grid;
+      grid-template-columns: 1fr 170px;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 540px) {
+      .question-row { grid-template-columns: 1fr; }
+    }
+    .question-box {
+      background: #0f172a;
+      border-radius: 16px;
+      padding: 16px;
+      border: 2px solid var(--border);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .question-box.correct {
+      border-color: var(--success);
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.35);
+    }
+    .equation { font-size: 48px; font-weight: 800; letter-spacing: 3px; line-height: 1.15; }
+    .detected-hint { font-size: 13px; color: var(--muted); margin-top: 6px; height: 18px; }
+    .detected-hint span { color: var(--gold); font-weight: 700; }
+
+    /* 下一題預覽卡片 */
+    .next-box {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    .next-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; letter-spacing: 1px; }
+    .next-equation { font-size: 24px; font-weight: 700; color: #cbd5e1; }
+
+    /* 加大版手寫區 */
+    .canvas-wrap { position: relative; width: 100%; }
+    canvas {
+      width: 100%;
+      height: 320px; /* 手寫區高度加大 */
+      background: #000;
+      border-radius: 16px;
+      border: 2px solid var(--border);
+      cursor: crosshair;
+      touch-action: none;
+      display: block;
+    }
+    .clear-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(51, 65, 85, 0.85);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .clear-btn:hover { background: #475569; }
+    .tip { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+    /* 結算畫面與高鐵級留名區 */
+    .rank-icon { font-size: 64px; margin: 6px 0; }
+    .rank-title { font-size: 32px; font-weight: 900; color: var(--gold); margin-bottom: 6px; }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 18px 0;
+    }
+    .stat-card {
+      background: #0f172a;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .stat-card .val { font-size: 24px; font-weight: 800; color: #38bdf8; }
+    .stat-card .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .record-form {
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .record-form-title { font-size: 14px; font-weight: 700; color: var(--gold); margin-bottom: 10px; }
+    .record-input-row { display: flex; gap: 8px; }
+    .record-input-row input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: #fff;
+      font-size: 15px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .save-btn {
+      padding: 10px 18px;
+      background: var(--gold);
+      color: #0f172a;
+      font-weight: 800;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .save-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .save-msg { font-size: 12px; margin-top: 8px; color: #34d399; }
+
+    .restart-btn {
+      width: 100%;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .restart-btn:hover { background: var(--primary-hover); }
+
+    /* 右側排行榜面板 */
+    .lb-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .lb-title { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+    .lb-refresh {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .lb-refresh:hover { color: #fff; border-color: #64748b; }
+    .lb-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #0f172a;
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    .lb-tab {
+      padding: 7px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lb-tab.active { background: var(--primary); color: #fff; }
+    .lb-note { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+
+    .lb-list { display: flex; flex-direction: column; gap: 8px; max-height: 460px; overflow-y: auto; }
+    .lb-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0f172a;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #1e293b;
+      font-size: 13px;
+    }
+    .lb-left { display: flex; align-items: center; gap: 8px; overflow: hidden; }
+    .lb-pos {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .lb-item:nth-child(1) .lb-pos { background: #fbbf24; color: #0f172a; }
+    .lb-item:nth-child(2) .lb-pos { background: #cbd5e1; color: #0f172a; }
+    .lb-item:nth-child(3) .lb-pos { background: #d97706; color: #fff; }
+    .lb-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 105px; }
+    .lb-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .lb-badge { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: rgba(59,130,246,0.2); color: #93c5fd; }
+    .lb-time { font-weight: 800; color: #38bdf8; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- 左側：主遊戲面板 -->
+  <div class="panel game-panel">
+    <!-- 1. 開始選單 -->
+    <div id="menu-screen">
+      <h1>⚡ 極速心算道場</h1>
+      <div class="subtitle">15 以內加減乘（答案 ≤ 40）‧ 手寫自動辨識過關</div>
+      <div id="model-status" class="status-badge">正在載入 26KB 預訓練模型...</div>
+
+      <div class="mode-grid">
+        <button class="mode-btn" id="btn-20" disabled onclick="startGame(20)">
+          <span class="num">20 題</span>
+          <span class="desc">短程衝刺挑戰</span>
+        </button>
+        <button class="mode-btn" id="btn-100" disabled onclick="startGame(100)">
+          <span class="num">100 題</span>
+          <span class="desc">極限耐力馬拉松</span>
+        </button>
+      </div>
+
+      <table class="rank-table">
+        <thead>
+          <tr>
+            <th>速度評級</th>
+            <th>20 題門檻</th>
+            <th>100 題門檻</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>✈️ 飛機級 🏆</td><td>&lt; 25 秒</td><td>&lt; 125 秒</td></tr>
+          <tr><td>🚄 高鐵級 🏆</td><td>25 ~ 35 秒</td><td>125 ~ 175 秒</td></tr>
+          <tr><td>🚆 火車級</td><td>35 ~ 50 秒</td><td>175 ~ 250 秒</td></tr>
+          <tr><td>🚌 公車級</td><td>50 ~ 70 秒</td><td>250 ~ 350 秒</td></tr>
+          <tr><td>🚲 自行車級</td><td>70 ~ 100 秒</td><td>350 ~ 500 秒</td></tr>
+          <tr><td>🚶 行人級</td><td>&gt; 100 秒</td><td>&gt; 500 秒</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 2. 遊戲進行畫面 -->
+    <div id="game-screen" class="hidden">
+      <div class="hud">
+        <span id="progress-text">第 1 / 20 題</span>
+        <span id="timer-text">⏱ 0.00 s</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+
+      <!-- 目前題目 + 下一題預覽 -->
+      <div class="question-row">
+        <div class="question-box" id="question-box">
+          <div class="equation" id="equation-text">8 + 7 = ?</div>
+          <div class="detected-hint" id="detected-hint">請在下方黑框寫出答案</div>
+        </div>
+        <div class="next-box">
+          <div class="next-label">NEXT 下一題</div>
+          <div class="next-equation" id="next-equation-text">12 - 5</div>
+        </div>
+      </div>
+
+      <!-- 加大手寫畫布 -->
+      <div class="canvas-wrap">
+        <canvas id="pad" width="640" height="320"></canvas>
+        <button class="clear-btn" onclick="clearCanvas()">清除 (Esc)</button>
+      </div>
+      <div class="tip">寫完停筆約 0.3 秒自動辨識，答對秒跳下一題！寫錯可按「清除」或空白鍵重寫</div>
+    </div>
+
+    <!-- 3. 結算畫面 -->
+    <div id="result-screen" class="hidden">
+      <div class="subtitle">全數答對！你的心算手速評級為</div>
+      <div class="rank-icon" id="res-icon">✈️</div>
+      <div class="rank-title" id="res-rank">飛機級</div>
+      <div class="subtitle" id="res-comment">神乎其技！大腦與手速完全同步！</div>
+
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="val" id="res-total-time">0.00 s</div>
+          <div class="lbl" id="res-mode-lbl">20 題全對總耗時</div>
+        </div>
+        <div class="stat-card">
+          <div class="val" id="res-avg-time">0.00 s</div>
+          <div class="lbl">平均每題耗時</div>
+        </div>
+      </div>
+
+      <!-- 高鐵級以上專屬留名表單 -->
+      <div id="record-form" class="record-form hidden">
+        <div class="record-form-title">🏆 恭喜達到「高鐵級」以上！留下大名登上排行榜：</div>
+        <div class="record-input-row">
+          <input type="text" id="player-name" maxlength="12" placeholder="輸入你的名字（最多12字）" />
+          <button class="save-btn" id="save-record-btn" onclick="submitScore()">登錄成績</button>
+        </div>
+        <div class="save-msg" id="save-msg"></div>
+      </div>
+
+      <button class="restart-btn" onclick="backToMenu()">再挑戰一次</button>
+    </div>
+  </div>
+
+  <!-- 右側：榮譽排行榜 -->
+  <aside class="panel">
+    <div class="lb-header">
+      <div class="lb-title">🏆 速算榮譽榜</div>
+      <button class="lb-refresh" onclick="fetchLeaderboard()">↻ 重新整理</button>
+    </div>
+    <div class="lb-note">僅收錄「🚄 高鐵級」以上（均速 &lt; 1.75秒/題）之強者</div>
+
+    <div class="lb-tabs">
+      <button class="lb-tab active" id="tab-20" onclick="switchLbTab(20)">20 題榜</button>
+      <button class="lb-tab" id="tab-100" onclick="switchLbTab(100)">100 題榜</button>
+    </div>
+
+    <div id="lb-list" class="lb-list">
+      <div style="color:#94a3b8; font-size:13px; text-align:center; padding:24px 0;">載入排行榜中...</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  // ⚠️ 請將此處替換為你部署 Google Apps Script 後取得的 Web App URL
+  const GAS_URL = 'https://script.google.com/macros/s/AKfycbweXl5KoROuZUkpz7K5cOLfPT2J9t_zjF5GfDas-uVEnhyNtA8Sh4G6rTByNU3FD8ku/exec';
+
+  let session = null;
+  let totalQuestions = 20;
+  let currentIndex = 0;
+  let questions = [];
+  let startTime = 0;
+  let timerInterval = null;
+  let isTransitioning = false;
+  let recognizeTimer = null;
+
+  // 結算暫存資料
+  let lastResult = { mode: 20, rank: '', time: 0 };
+
+  // 排行榜資料
+  let lbData = { mode20: [], mode100: [] };
+  let activeLbMode = 20;
+
+  // 1. 載入 ONNX 預訓練模型
+  async function initModel() {
+    try {
+      const modelUrl = 'https://huggingface.co/onnxmodelzoo/mnist-12/resolve/main/mnist-12.onnx';
+      session = await ort.InferenceSession.create(modelUrl);
+      const badge = document.getElementById('model-status');
+      badge.innerText = '✅ 模型已就緒，請選擇題數開始';
+      badge.classList.add('ready');
+      document.getElementById('btn-20').disabled = false;
+      document.getElementById('btn-100').disabled = false;
+    } catch (err) {
+      document.getElementById('model-status').innerText = '❌ 模型載入失敗，請檢查網路連線';
+    }
+  }
+  initModel();
+
+  // 2. 生成符合規則的題庫（兩個 0~15 整數，加減乘，結果 0~40）
+  function generateQuestions(count) {
+    const list = [];
+    const ops = ['+', '-', '×'];
+    while (list.length < count) {
+      const a = Math.floor(Math.random() * 16);
+      const b = Math.floor(Math.random() * 16);
+      const op = ops[Math.floor(Math.random() * ops.length)];
+      let ans = 0;
+      if (op === '+') ans = a + b;
+      else if (op === '-') ans = a - b;
+      else ans = a * b;
+
+      if (ans >= 0 && ans <= 40) {
+        if (op === '×' && (a === 0 || b === 0) && Math.random() < 0.7) continue;
+        list.push({ shortText: `${a} ${op} ${b}`, text: `${a} ${op} ${b} = ?`, ans });
+      }
+    }
+    return list;
+  }
+
+  // 3. 畫布初始化與觸控/滑鼠繪圖
+  const canvas = document.getElementById('pad');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let isDrawing = false;
+
+  function clearCanvas() {
+    clearTimeout(recognizeTimer);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 22; // 畫布加大後，筆刷同步加粗至 22px 以維持最佳辨識比例
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    document.getElementById('detected-hint').innerHTML = '請在下方黑框寫出答案';
+  }
+
+  function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (isTransitioning) return;
+    clearTimeout(recognizeTimer);
+    isDrawing = true;
+    const p = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!isDrawing || isTransitioning) return;
+    const p = getPos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  });
+
+  canvas.addEventListener('pointerup', () => {
+    if (!isDrawing) return;
+    isDrawing = false;
+    recognizeTimer = setTimeout(runRecognition, 300);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || e.key === ' ') {
+      if (!document.getElementById('game-screen').classList.contains('hidden')) {
+        e.preventDefault();
+        clearCanvas();
+      }
+    }
+  });
+
+  // 4. 遊戲流程控制
+  function startGame(count) {
+    totalQuestions = count;
+    questions = generateQuestions(count);
+    currentIndex = 0;
+    isTransitioning = false;
+
+    document.getElementById('menu-screen').classList.add('hidden');
+    document.getElementById('result-screen').classList.add('hidden');
+    document.getElementById('game-screen').classList.remove('hidden');
+
+    renderQuestion();
+    startTime = performance.now();
+    timerInterval = setInterval(() => {
+      const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+      document.getElementById('timer-text').innerText = `⏱ ${elapsed} s`;
+    }, 50);
+  }
+
+  function renderQuestion() {
+    const q = questions[currentIndex];
+    const nextQ = questions[currentIndex + 1];
+
+    document.getElementById('progress-text').innerText = `第 ${currentIndex + 1} / ${totalQuestions} 題`;
+    document.getElementById('progress-fill').style.width = `${(currentIndex / totalQuestions) * 100}%`;
+    document.getElementById('equation-text').innerText = q.text;
+    document.getElementById('next-equation-text').innerText = nextQ ? nextQ.shortText : '最後一題！';
+    document.getElementById('question-box').classList.remove('correct');
+    clearCanvas();
+  }
+
+  function backToMenu() {
+    clearInterval(timerInterval);
+    document.getElementById('result-screen').classList.add('hidden');
+    document.getElementById('game-screen').classList.add('hidden');
+    document.getElementById('menu-screen').classList.remove('hidden');
+  }
+
+  // 5. 切割數字 + 20x20 置中 + ONNX 推論
+  function extractDigitBoxes() {
+    const { width, height } = canvas;
+    const imgData = ctx.getImageData(0, 0, width, height).data;
+    const visited = new Uint8Array(width * height);
+    const boxes = [];
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x;
+        if (imgData[idx * 4] > 50 && !visited[idx]) {
+          let minX = x, maxX = x, minY = y, maxY = y;
+          const queue = [idx];
+          visited[idx] = 1;
+
+          while (queue.length > 0) {
+            const curr = queue.shift();
+            const cx = curr % width;
+            const cy = (curr / width) | 0;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+
+            const neighbors = [curr - 1, curr + 1, curr - width, curr + width];
+            for (const n of neighbors) {
+              if (n >= 0 && n < width * height && !visited[n] && imgData[n * 4] > 50) {
+                visited[n] = 1;
+                queue.push(n);
+              }
+            }
+          }
+          if (maxX - minX > 6 || maxY - minY > 14) {
+            boxes.push({ minX, maxX, minY, maxY });
+          }
+        }
+      }
+    }
+
+    boxes.sort((a, b) => a.minX - b.minX);
+
+    const merged = [];
+    for (const box of boxes) {
+      const prev = merged[merged.length - 1];
+      if (prev) {
+        const overlap = Math.min(prev.maxX, box.maxX) - Math.max(prev.minX, box.minX);
+        const minW = Math.min(prev.maxX - prev.minX, box.maxX - box.minX);
+        if (overlap > minW * 0.5) {
+          prev.minX = Math.min(prev.minX, box.minX);
+          prev.maxX = Math.max(prev.maxX, box.maxX);
+          prev.minY = Math.min(prev.minY, box.minY);
+          prev.maxY = Math.max(prev.maxY, box.maxY);
+          continue;
+        }
+      }
+      merged.push(box);
+    }
+    return merged.slice(0, 2);
+  }
+
+  function preprocessToTensor(box) {
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = 28;
+    tempCanvas.height = 28;
+    const tCtx = tempCanvas.getContext('2d');
+    tCtx.fillStyle = '#000';
+    tCtx.fillRect(0, 0, 28, 28);
+
+    const bw = box.maxX - box.minX + 1;
+    const bh = box.maxY - box.minY + 1;
+    const scale = 20 / Math.max(bw, bh);
+    const newW = bw * scale;
+    const newH = bh * scale;
+    const dx = (28 - newW) / 2;
+    const dy = (28 - newH) / 2;
+
+    tCtx.drawImage(canvas, box.minX, box.minY, bw, bh, dx, dy, newW, newH);
+
+    const pixels = tCtx.getImageData(0, 0, 28, 28).data;
+    const floatData = new Float32Array(28 * 28);
+    for (let i = 0; i < 28 * 28; i++) {
+      floatData[i] = pixels[i * 4] / 255.0;
+    }
+    return new ort.Tensor('float32', floatData, [1, 1, 28, 28]);
+  }
+
+  async function runRecognition() {
+    if (!session || isTransitioning) return;
+    const boxes = extractDigitBoxes();
+    if (boxes.length === 0) return;
+
+    let recognizedStr = '';
+    for (const box of boxes) {
+      const tensor = preprocessToTensor(box);
+      const results = await session.run({ [session.inputNames[0]]: tensor });
+      const output = results[session.outputNames[0]].data;
+      let maxIdx = 0;
+      for (let i = 1; i < output.length; i++) {
+        if (output[i] > output[maxIdx]) maxIdx = i;
+      }
+      recognizedStr += maxIdx;
+    }
+
+    const predictedNum = parseInt(recognizedStr, 10);
+    const targetAns = questions[currentIndex].ans;
+
+    if (predictedNum === targetAns) {
+      isTransitioning = true;
+      document.getElementById('question-box').classList.add('correct');
+      document.getElementById('detected-hint').innerHTML = `辨識結果：<span>${recognizedStr}</span> ✅ 正確！`;
+
+      setTimeout(() => {
+        currentIndex++;
+        if (currentIndex >= totalQuestions) {
+          finishGame();
+        } else {
+          isTransitioning = false;
+          renderQuestion();
+        }
+      }, 160);
+    } else {
+      document.getElementById('detected-hint').innerHTML = `目前辨識為：<span>${recognizedStr}</span>（繼續寫完或按清除重寫）`;
+    }
+  }
+
+  // 6. 結算與高鐵級留名判斷
+  function finishGame() {
+    clearInterval(timerInterval);
+    const totalSec = Number(((performance.now() - startTime) / 1000).toFixed(2));
+    const avgSec = totalSec / totalQuestions;
+
+    let rank = { icon: '🚶', title: '行人級', comment: '穩紮穩打完成挑戰！多練幾次一定能加速！', qualify: false };
+    if (avgSec < 1.25) {
+      rank = { icon: '✈️', title: '飛機級', comment: '突破音障！你的大腦與手速簡直是人類極限！', qualify: true };
+    } else if (avgSec < 1.75) {
+      rank = { icon: '🚄', title: '高鐵級', comment: '風馳電掣！幾乎沒有思考延遲的頂級反應力！', qualify: true };
+    } else if (avgSec < 2.50) {
+      rank = { icon: '🚆', title: '火車級', comment: '節奏穩定又快速，距離高鐵級只差一點點！', qualify: false };
+    } else if (avgSec < 3.50) {
+      rank = { icon: '🚌', title: '公車級', comment: '表現不錯！邊寫邊看「下一題」預覽會更快喔！', qualify: false };
+    } else if (avgSec < 5.00) {
+      rank = { icon: '🚲', title: '自行車級', comment: '順利完賽！熟悉手寫筆順後速度會大幅提升！', qualify: false };
+    }
+
+    lastResult = { mode: totalQuestions, rank: rank.title, time: totalSec };
+
+    document.getElementById('game-screen').classList.add('hidden');
+    document.getElementById('result-screen').classList.remove('hidden');
+
+    document.getElementById('res-icon').innerText = rank.icon;
+    document.getElementById('res-rank').innerText = rank.title;
+    document.getElementById('res-comment').innerText = rank.comment;
+    document.getElementById('res-total-time').innerText = `${totalSec.toFixed(2)} s`;
+    document.getElementById('res-mode-lbl').innerText = `${totalQuestions} 題全對總耗時`;
+    document.getElementById('res-avg-time').innerText = `${avgSec.toFixed(2)} s`;
+
+    // 達到高鐵級以上才顯示留名表單
+    const formEl = document.getElementById('record-form');
+    if (rank.qualify) {
+      formEl.classList.remove('hidden');
+      document.getElementById('save-record-btn').disabled = false;
+      document.getElementById('save-msg').innerText = '';
+    } else {
+      formEl.classList.add('hidden');
+    }
+  }
+
+  // 7. 讀取與寫入 Google Sheet 排行榜
+  async function fetchLeaderboard() {
+    const listEl = document.getElementById('lb-list');
+    if (!GAS_URL || GAS_URL.startsWith('YOUR_')) {
+      listEl.innerHTML = `<div style="color:#fbbf24; font-size:12px; text-align:center; padding:20px 8px;">尚未設定 GAS_URL<br>請部署 Apps Script 後貼上網址即可啟用雲端排行榜</div>`;
+      return;
+    }
+
+    try {
+      const res = await fetch(GAS_URL);
+      lbData = await res.json();
+      renderLeaderboard();
+    } catch (err) {
+      listEl.innerHTML = `<div style="color:#f87171; font-size:13px; text-align:center; padding:20px 0;">排行榜讀取失敗</div>`;
+    }
+  }
+
+  function switchLbTab(mode) {
+    activeLbMode = mode;
+    document.getElementById('tab-20').classList.toggle('active', mode === 20);
+    document.getElementById('tab-100').classList.toggle('active', mode === 100);
+    renderLeaderboard();
+  }
+
+  function renderLeaderboard() {
+    const listEl = document.getElementById('lb-list');
+    const items = activeLbMode === 20 ? (lbData.mode20 || []) : (lbData.mode100 || []);
+
+    if (items.length === 0) {
+      listEl.innerHTML = `<div style="color:#94a3b8; font-size:13px; text-align:center; padding:24px 0;">目前尚無「高鐵級」紀錄，等你來搶頭香！</div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.map((item, idx) => {
+      const icon = item.rank === '飛機級' ? '✈️' : '🚄';
+      return `
+        <div class="lb-item">
+          <div class="lb-left">
+            <span class="lb-pos">${idx + 1}</span>
+            <span class="lb-name" title="${item.name}">${item.name}</span>
+          </div>
+          <div class="lb-right">
+            <span class="lb-badge">${icon} ${item.rank}</span>
+            <span class="lb-time">${Number(item.time).toFixed(2)}s</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function submitScore() {
+    const nameInput = document.getElementById('player-name');
+    const btn = document.getElementById('save-record-btn');
+    const msg = document.getElementById('save-msg');
+    const playerName = nameInput.value.trim() || '無名英雄';
+
+    if (!GAS_URL || GAS_URL.startsWith('YOUR_')) {
+      msg.style.color = '#f87171';
+      msg.innerText = '請先在程式碼中填入你的 GAS_URL';
+      return;
+    }
+
+    btn.disabled = true;
+    msg.style.color = '#94a3b8';
+    msg.innerText = '正在寫入 Google Sheet...';
+
+    try {
+      // 使用 text/plain 避開 CORS 預檢請求，GAS 的 doPost 可正常解析
+      await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          mode: lastResult.mode,
+          name: playerName,
+          rank: lastResult.rank,
+          time: lastResult.time
+        })
+      });
+
+      msg.style.color = '#34d399';
+      msg.innerText = '✅ 成績已成功登錄至排行榜！';
+      switchLbTab(lastResult.mode);
+      await fetchLeaderboard();
+    } catch (err) {
+      btn.disabled = false;
+      msg.style.color = '#f87171';
+      msg.innerText = '寫入失敗，請稍後再試';
+    }
+  }
+
+  // 頁面載入時自動抓取排行榜
+  fetchLeaderboard();
+</script>
+</body>
+</html>
