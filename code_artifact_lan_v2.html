@@ -1826,6 +1826,12 @@
         function endGame(playerWon) {
             if (gameState.phase === 'GAMEOVER') return;
             gameState.phase = 'GAMEOVER';
+
+            // 【加在這裡】若為區網對戰且我方戰敗，主動發送 GAME_OVER 讓伺服器為雙方累計勝敗戰績
+            if (netState.mode === 'LAN' && !playerWon) {
+                sendWs({ type: 'GAME_OVER' });
+            }
+
             document.getElementById('enemy-radar-sweep').classList.add('hidden');
 
             const accuracy = gameState.playerShots > 0 
