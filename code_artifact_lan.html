@@ -1,0 +1,2025 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>戰術海戰棋 - 區網連線對戰版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --radar-bg: #050b14;
+            --radar-panel: #0a1526;
+            --radar-border: #1e3a5f;
+            --radar-green: #10b981;
+            --radar-cyan: #06b6d4;
+            --radar-red: #ef4444;
+            --radar-amber: #f59e0b;
+        }
+
+        body {
+            background-color: var(--radar-bg);
+            color: #e2e8f0;
+            font-family: 'Noto Sans TC', sans-serif;
+            background-image: 
+                radial-gradient(circle at 50% 50%, rgba(6, 182, 212, 0.08) 0%, transparent 70%),
+                linear-gradient(rgba(16, 185, 129, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(16, 185, 129, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 30px 30px, 30px 30px;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+
+        .radar-grid-wrapper {
+            position: relative;
+            background: rgba(10, 21, 38, 0.9);
+            border: 2px solid var(--radar-border);
+            box-shadow: 0 0 25px rgba(6, 182, 212, 0.15), inset 0 0 20px rgba(0, 0, 0, 0.8);
+            border-radius: 0.75rem;
+            padding: 0.75rem;
+        }
+
+        .radar-sweep {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            background: linear-gradient(180deg, rgba(16, 185, 129, 0) 0%, rgba(16, 185, 129, 0.12) 50%, rgba(16, 185, 129, 0.3) 100%);
+            height: 20%;
+            width: 100%;
+            animation: sweep 4s linear infinite;
+            border-bottom: 1px solid rgba(16, 185, 129, 0.5);
+            z-index: 10;
+            border-radius: 0.75rem;
+        }
+
+        @keyframes sweep {
+            0% { top: -20%; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        .board-grid {
+            display: grid;
+            grid-template-columns: 24px repeat(10, minmax(0, 1fr));
+            grid-template-rows: 24px repeat(10, minmax(0, 1fr));
+            gap: 2px;
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            max-width: 420px;
+            margin: 0 auto;
+        }
+
+        @media (min-width: 640px) {
+            .board-grid {
+                grid-template-columns: 28px repeat(10, minmax(0, 1fr));
+                grid-template-rows: 28px repeat(10, minmax(0, 1fr));
+                gap: 3px;
+            }
+        }
+
+        .coord-label {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            user-select: none;
+        }
+
+        .cell {
+            position: relative;
+            background-color: rgba(15, 34, 58, 0.7);
+            border: 1px solid rgba(30, 58, 95, 0.6);
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .enemy-cell:hover:not(.hit):not(.miss):not(.disabled) {
+            background-color: rgba(6, 182, 212, 0.25);
+            border-color: #06b6d4;
+            box-shadow: inset 0 0 8px rgba(6, 182, 212, 0.6);
+        }
+
+        .enemy-cell:hover:not(.hit):not(.miss):not(.disabled)::after {
+            content: '+';
+            color: #06b6d4;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        .cell.ship {
+            background-color: #334155;
+            border-color: #64748b;
+            box-shadow: inset 0 0 6px rgba(148, 163, 184, 0.4);
+        }
+
+        .cell.preview-valid {
+            background-color: rgba(16, 185, 129, 0.4) !important;
+            border-color: #10b981 !important;
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+        }
+
+        .cell.preview-invalid {
+            background-color: rgba(239, 68, 68, 0.4) !important;
+            border-color: #ef4444 !important;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+        }
+
+        .cell.miss {
+            background-color: rgba(15, 23, 42, 0.9);
+            cursor: default;
+        }
+        .cell.miss::before {
+            content: '';
+            width: 35%; height: 35%;
+            border-radius: 50%;
+            background-color: #38bdf8;
+            opacity: 0.7;
+            animation: ripple 0.5s ease-out;
+        }
+
+        @keyframes ripple {
+            0% { transform: scale(0.2); opacity: 1; }
+            100% { transform: scale(1.2); opacity: 0.7; }
+        }
+
+        .cell.hit {
+            background-color: rgba(153, 27, 27, 0.6);
+            border-color: #ef4444;
+            cursor: default;
+            animation: explosion 0.4s ease-out;
+        }
+
+        @keyframes explosion {
+            0% { transform: scale(1.25); background-color: #fef08a; }
+            50% { background-color: #f97316; }
+            100% { transform: scale(1); background-color: rgba(153, 27, 27, 0.6); }
+        }
+
+        .cell.sunk {
+            background-color: #450a0a !important;
+            border-color: #dc2626 !important;
+            box-shadow: inset 0 0 10px rgba(220, 38, 38, 0.8);
+        }
+
+        .btn-military {
+            position: relative;
+            overflow: hidden;
+            transition: all 0.2s ease;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+        .btn-military:hover:not(:disabled) {
+            transform: translateY(-1px);
+            filter: brightness(1.1);
+        }
+        .btn-military:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+        .btn-military:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #050b14; }
+        ::-webkit-scrollbar-thumb { background: #1e3a5f; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #06b6d4; }
+    </style>
+</head>
+<body class="flex flex-col justify-between selection:bg-cyan-500 selection:text-white">
+
+    <!-- 頂部導航與指揮中心標題 -->
+    <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-lg bg-cyan-950 border border-cyan-500/50 flex items-center justify-center text-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.3)]">
+                    <i class="fa-solid fa-satellite-dish text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-black tracking-wider text-white flex items-center gap-2">
+                        戰術海戰棋 <span class="text-xs font-mono-tech px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-700/50">LAN MULTIPLAYER</span>
+                    </h1>
+                    <p id="header-player-info" class="text-xs text-slate-400">尚未連線至區網作戰伺服器</p>
+                </div>
+            </div>
+
+            <!-- 狀態指示燈、返回大廳、戰績表按鈕與音效開關 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div id="turn-indicator" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-slate-300 text-xs sm:text-sm font-bold flex items-center gap-2 shadow-inner">
+                    <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+                    <span id="turn-text">等待連線登入</span>
+                </div>
+
+                <button id="btn-back-lobby" type="button" class="hidden btn-military px-3 py-2 rounded-lg bg-indigo-900/80 hover:bg-indigo-800 text-indigo-200 border border-indigo-600/50 text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-users"></i>
+                    <span class="hidden sm:inline">返回大廳</span>
+                </button>
+
+                <!-- 歷史戰績表快捷按鈕 -->
+                <button id="btn-open-records" type="button" class="btn-military px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-700/50 text-xs sm:text-sm font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-medal text-amber-400"></i>
+                    <span>戰績表</span>
+                    <span id="header-record-badge" class="font-mono-tech text-[11px] px-1.5 py-0.5 rounded bg-slate-950 text-emerald-400 border border-slate-700">0戰</span>
+                </button>
+                
+                <button id="sound-toggle" type="button" class="p-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 transition" title="切換戰術音效">
+                    <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 視圖 1：區網連線登入畫面 ==================== -->
+    <section id="view-login" class="max-w-lg w-full mx-auto px-4 my-auto py-8">
+        <div class="bg-slate-900/95 border-2 border-cyan-500/40 rounded-2xl p-6 sm:p-8 shadow-[0_0_40px_rgba(6,182,212,0.15)]">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 rounded-2xl bg-cyan-950 border border-cyan-500/50 flex items-center justify-center text-cyan-400 text-3xl mx-auto mb-3 shadow-[0_0_20px_rgba(6,182,212,0.3)]">
+                    <i class="fa-solid fa-anchor"></i>
+                </div>
+                <h2 class="text-2xl font-black text-white">區網海軍指揮部登入</h2>
+                <p class="text-xs sm:text-sm text-slate-400 mt-1">請輸入您的指揮官代號並連線至區網伺服器</p>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-cyan-400 mb-1.5">指揮官名稱 (必填)</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user-astronaut absolute left-3.5 top-3.5 text-slate-500"></i>
+                        <input id="input-player-name" type="text" maxlength="14" placeholder="例如：八年三班_王小明" 
+                            class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-xl pl-10 pr-4 py-2.5 text-white text-sm outline-none transition">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1.5">區網 WebSocket 伺服器位址 (IP:Port)</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-network-wired absolute left-3.5 top-3.5 text-slate-500"></i>
+                        <input id="input-server-url" type="text" placeholder="localhost:8080" 
+                            class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-xl pl-10 pr-4 py-2.5 text-cyan-300 font-mono-tech text-sm outline-none transition">
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1">※ 請向老師或主機端確認區網 IP（如 <span class="font-mono-tech text-slate-400">192.168.1.100:8080</span>）</p>
+                </div>
+
+                <div id="login-error-msg" class="hidden p-3 rounded-xl bg-rose-950/70 border border-rose-500/50 text-rose-300 text-xs font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    <span id="login-error-text">無法連線至伺服器</span>
+                </div>
+
+                <button id="btn-connect-ws" type="button" class="btn-military w-full py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-black text-base flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(6,182,212,0.4)]">
+                    <i class="fa-solid fa-plug"></i> 連線進入作戰大廳
+                </button>
+
+                <div class="relative flex py-2 items-center">
+                    <div class="flex-grow border-t border-slate-800"></div>
+                    <span class="flex-shrink mx-3 text-xs text-slate-500">或</span>
+                    <div class="flex-grow border-t border-slate-800"></div>
+                </div>
+
+                <button id="btn-offline-ai" type="button" class="btn-military w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-robot text-emerald-400"></i> 單機模式：與電腦 AI 練習
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 視圖 2：區網在線玩家大廳 ==================== -->
+    <section id="view-lobby" class="hidden max-w-4xl w-full mx-auto px-4 py-6 flex-grow flex flex-col gap-5">
+        <div class="bg-slate-900/90 border border-cyan-800/60 rounded-2xl p-5 shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4 mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-950 border border-emerald-500/50 flex items-center justify-center text-emerald-400">
+                        <i class="fa-solid fa-radar animate-pulse"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-black text-white flex items-center gap-2">
+                            區網作戰大廳 <span id="lobby-online-count" class="text-xs font-mono-tech px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700">1 人在線</span>
+                        </h2>
+                        <p class="text-xs text-slate-400">選擇一位「待命中」的對手發起挑戰，或等待其他指揮官向您挑戰</p>
+                    </div>
+                </div>
+                <button id="btn-disconnect-ws" type="button" class="btn-military px-3 py-2 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-300 text-xs font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-right-from-bracket"></i> 斷開連線
+                </button>
+            </div>
+
+            <!-- 等待對手回應提示橫幅 -->
+            <div id="waiting-challenge-banner" class="hidden mb-4 p-3.5 rounded-xl bg-amber-950/70 border border-amber-500/50 flex items-center justify-between">
+                <div class="flex items-center gap-2.5 text-amber-300 text-sm font-bold">
+                    <i class="fa-solid fa-spinner fa-spin"></i>
+                    <span id="waiting-challenge-text">正在等待對手接受挑戰...</span>
+                </div>
+                <button id="btn-cancel-wait" type="button" class="text-xs px-2.5 py-1 rounded bg-slate-900 text-slate-300 hover:text-white border border-slate-700">取消提示</button>
+            </div>
+
+            <!-- 可對戰玩家列表 -->
+            <div id="lobby-player-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- 由 JS 動態生成 -->
+            </div>
+
+            <div id="lobby-empty-hint" class="py-12 text-center text-slate-500 hidden">
+                <i class="fa-solid fa-satellite text-3xl mb-2 block opacity-50"></i>
+                <p class="text-sm font-bold text-slate-400">目前大廳內沒有其他在線玩家</p>
+                <p class="text-xs mt-1">請等待同學連入相同伺服器位址，列表將會自動即時更新！</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 視圖 3：主作戰區域 (佈陣與對戰) ==================== -->
+    <main id="view-game" class="hidden max-w-7xl w-full mx-auto px-4 py-4 sm:py-6 flex-grow flex flex-col gap-6">
+        
+        <!-- 佈陣控制面板 -->
+        <section id="setup-panel" class="bg-slate-900/90 border border-cyan-800/60 rounded-xl p-4 shadow-lg transition-all">
+            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base font-bold text-cyan-400 flex items-center gap-2">
+                        <i class="fa-solid fa-anchor"></i> 部署您的作戰艦隊
+                        <span id="setup-opponent-tag" class="text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-700/60">VS 對手</span>
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                        請選擇下方戰艦並點擊「我方海域」進行部署。按 <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs font-mono-tech text-cyan-300">R</kbd> 鍵或點擊旋轉按鈕可切換方向。
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                    <button id="btn-rotate" type="button" class="btn-military flex-1 sm:flex-none px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-sm flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-rotate"></i>
+                        <span>方向：<span id="orientation-text" class="text-white">水平 (橫向)</span></span>
+                    </button>
+                    <button id="btn-random" type="button" class="btn-military flex-1 sm:flex-none px-4 py-2.5 rounded-lg bg-indigo-900/80 hover:bg-indigo-800 text-indigo-200 font-bold text-sm flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-shuffle"></i>
+                        <span>一鍵隨機佈陣</span>
+                    </button>
+                    <button id="btn-clear" type="button" class="btn-military flex-1 sm:flex-none px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-300 font-bold text-sm flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>清除重置</span>
+                    </button>
+                    <button id="btn-start" type="button" disabled class="btn-military w-full sm:w-auto px-6 py-2.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(16,185,129,0.4)]">
+                        <i class="fa-solid fa-crosshairs"></i>
+                        <span id="btn-start-text">確認部署並備戰！</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="ship-selector" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mt-4 pt-4 border-t border-slate-800"></div>
+        </section>
+
+        <!-- 雙雷達棋盤與戰況資訊區 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- 左側：我方海域 -->
+            <div class="lg:col-span-5 flex flex-col gap-3">
+                <div class="flex items-center justify-between px-1">
+                    <h3 class="font-bold text-emerald-400 flex items-center gap-2 text-sm sm:text-base">
+                        <i class="fa-solid fa-shield-halved"></i> <span id="player-board-title">我方防禦海域</span>
+                    </h3>
+                    <span class="text-xs font-mono-tech text-slate-400">SECTOR: ALPHA-01</span>
+                </div>
+                
+                <div class="radar-grid-wrapper">
+                    <div id="player-board" class="board-grid"></div>
+                </div>
+
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                    <div class="text-xs font-bold text-slate-400 mb-2 flex justify-between">
+                        <span>我方艦隊完整度</span>
+                        <span id="player-ships-alive" class="text-emerald-400 font-mono-tech">5 / 5 存活</span>
+                    </div>
+                    <div id="player-fleet-status" class="grid grid-cols-5 gap-1.5"></div>
+                </div>
+            </div>
+
+            <!-- 中央：戰況日誌與即時數據 -->
+            <div class="lg:col-span-2 flex flex-col gap-3 order-3 lg:order-2">
+                <!-- 本局即時射擊統計小卡 -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 grid grid-cols-2 gap-2 text-center">
+                    <div class="bg-slate-950/80 rounded-lg p-1.5 border border-slate-800/80">
+                        <span class="text-[10px] text-slate-400 block">本局炮擊</span>
+                        <span id="live-shots" class="text-sm font-black font-mono-tech text-cyan-400">0 發</span>
+                    </div>
+                    <div class="bg-slate-950/80 rounded-lg p-1.5 border border-slate-800/80">
+                        <span class="text-[10px] text-slate-400 block">即時命中率</span>
+                        <span id="live-accuracy" class="text-sm font-black font-mono-tech text-emerald-400">0%</span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex flex-col h-60 lg:h-[395px]">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+                        <span class="text-xs font-bold text-cyan-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-terminal"></i> 戰術通訊日誌
+                        </span>
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    </div>
+                    <div id="battle-log" class="flex-grow overflow-y-auto space-y-2 text-xs font-mono-tech pr-1"></div>
+                </div>
+
+                <button id="btn-surrender" type="button" class="btn-military w-full py-2.5 rounded-xl bg-slate-800 hover:bg-rose-950 text-rose-300 font-bold text-xs flex items-center justify-center gap-2 border border-slate-700">
+                    <i class="fa-solid fa-flag"></i> <span id="btn-surrender-text">投降並返回大廳</span>
+                </button>
+            </div>
+
+            <!-- 右側：敵方海域 -->
+            <div class="lg:col-span-5 flex flex-col gap-3 order-2 lg:order-3">
+                <div class="flex items-center justify-between px-1">
+                    <h3 class="font-bold text-rose-400 flex items-center gap-2 text-sm sm:text-base">
+                        <i class="fa-solid fa-crosshairs"></i> <span id="enemy-board-title">敵方偵測海域</span>
+                    </h3>
+                    <span class="text-xs font-mono-tech text-slate-400">SECTOR: OMEGA-99</span>
+                </div>
+
+                <div class="radar-grid-wrapper">
+                    <div id="enemy-radar-sweep" class="radar-sweep hidden"></div>
+                    <div id="enemy-board-overlay" class="absolute inset-0 bg-slate-950/85 backdrop-blur-[2px] z-20 rounded-xl flex flex-col items-center justify-center p-4 text-center">
+                        <i id="overlay-icon" class="fa-solid fa-lock text-3xl text-slate-500 mb-2"></i>
+                        <p id="overlay-title" class="text-sm font-bold text-slate-300">敵方海域雷達尚未解鎖</p>
+                        <p id="overlay-desc" class="text-xs text-slate-500 mt-1">請先完成我方五艘戰艦的戰術部署</p>
+                    </div>
+                    <div id="enemy-board" class="board-grid"></div>
+                </div>
+
+                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                    <div class="text-xs font-bold text-slate-400 mb-2 flex justify-between">
+                        <span>敵方艦隊偵測狀態</span>
+                        <span id="enemy-ships-alive" class="text-rose-400 font-mono-tech">5 / 5 存活</span>
+                    </div>
+                    <div id="enemy-fleet-status" class="grid grid-cols-5 gap-1.5"></div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 底部圖例說明 -->
+        <footer class="bg-slate-900/60 border border-slate-800/80 rounded-xl p-3 flex flex-wrap items-center justify-center gap-4 sm:gap-8 text-xs text-slate-400">
+            <div class="flex items-center gap-2">
+                <span class="w-4 h-4 rounded bg-slate-700 border border-slate-500 inline-block"></span>
+                <span>我方戰艦</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="w-4 h-4 rounded bg-slate-900 border border-slate-700 flex items-center justify-center">
+                    <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                </span>
+                <span>砲擊落空 (水花)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="w-4 h-4 rounded bg-red-900/80 border border-red-500 flex items-center justify-center text-amber-400 text-[10px]">
+                    <i class="fa-solid fa-fire"></i>
+                </span>
+                <span>命中目標 (起火)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="w-4 h-4 rounded bg-red-950 border border-red-600 flex items-center justify-center text-red-400 text-[10px]">
+                    <i class="fa-solid fa-skull"></i>
+                </span>
+                <span>戰艦擊沉 (完全摧毀)</span>
+            </div>
+        </footer>
+    </main>
+
+    <!-- 收到挑戰通知彈窗 (Challenge Modal) -->
+    <div id="challenge-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-amber-500/70 rounded-2xl max-w-sm w-full p-6 text-center shadow-[0_0_40px_rgba(245,158,11,0.3)] animate-bounce" style="animation-iteration-count: 1;">
+            <div class="w-14 h-14 rounded-full bg-amber-950 border-2 border-amber-400 text-amber-400 flex items-center justify-center text-2xl mx-auto mb-3">
+                <i class="fa-solid fa-swords"></i>
+            </div>
+            <h3 class="text-xl font-black text-white mb-1">收到作戰挑戰！</h3>
+            <p class="text-sm text-slate-300 mb-5">
+                指揮官 <span id="challenger-name-display" class="text-amber-400 font-black">---</span> 向您發起海戰對決！是否接受挑戰？
+            </p>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btn-decline-challenge" type="button" class="btn-military py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm">
+                    婉拒挑戰
+                </button>
+                <button id="btn-accept-challenge" type="button" class="btn-military py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-black text-sm">
+                    接受應戰！
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 遊戲結束結算彈窗 (Session UID 置頂 + 顯示對手名稱) -->
+    <div id="game-over-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-cyan-500/60 rounded-2xl max-w-md w-full overflow-hidden text-center shadow-[0_0_50px_rgba(6,182,212,0.3)] transform transition-all">
+            
+            <!-- 最上方：Session 4碼防偽驗證碼橫幅 -->
+            <div class="bg-amber-950/80 border-b border-amber-500/40 px-4 py-2.5 flex items-center justify-between">
+                <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <i class="fa-solid fa-shield-halved"></i> 本次連線驗證碼 (UID)
+                </span>
+                <span id="gameover-session-uid" class="font-mono-tech text-lg font-black text-amber-400 tracking-[0.25em] bg-slate-950/90 px-3 py-0.5 rounded border border-amber-500/50">----</span>
+            </div>
+
+            <div class="p-6">
+                <div id="modal-icon" class="w-16 h-16 rounded-full mx-auto mb-3 flex items-center justify-center text-3xl"></div>
+                <h2 id="modal-title" class="text-2xl font-black text-white mb-1">戰役結束</h2>
+                <p id="modal-opponent-line" class="text-xs font-bold text-cyan-400 mb-2">交戰對手：---</p>
+                <p id="modal-message" class="text-sm text-slate-300 mb-5 leading-relaxed"></p>
+                
+                <div class="grid grid-cols-2 gap-3 bg-slate-950/80 p-3 rounded-xl border border-slate-800 mb-5 text-xs">
+                    <div>
+                        <span class="text-slate-500 block">總開火次數</span>
+                        <span id="stat-shots" class="text-lg font-bold font-mono-tech text-cyan-400">0</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-500 block">砲擊命中率</span>
+                        <span id="stat-accuracy" class="text-lg font-bold font-mono-tech text-emerald-400">0%</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-2.5">
+                    <button id="btn-modal-restart" type="button" class="btn-military w-full py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-black text-base flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-users"></i> 返回大廳尋找下一場對戰
+                    </button>
+                    <button id="btn-modal-records" type="button" class="btn-military w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-bold text-sm flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-medal"></i> 查看歷史戰績表
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 歷史戰績表 Modal (Session UID 置頂 + 含對手名稱欄位) -->
+    <div id="records-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-cyan-500/50 rounded-2xl max-w-3xl w-full overflow-hidden shadow-[0_0_50px_rgba(6,182,212,0.25)] flex flex-col max-h-[90vh]">
+            
+            <!-- 最上方：Session 4碼防偽驗證碼橫幅 -->
+            <div class="bg-amber-950/80 border-b border-amber-500/40 px-5 py-2.5 flex items-center justify-between">
+                <span class="text-xs sm:text-sm font-bold text-amber-300 flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved"></i> 本次連線驗證碼 (SESSION UID)
+                </span>
+                <span id="records-session-uid" class="font-mono-tech text-lg sm:text-xl font-black text-amber-400 tracking-[0.25em] bg-slate-950/90 px-3.5 py-0.5 rounded border border-amber-500/50">----</span>
+            </div>
+
+            <div class="p-5 sm:p-6 flex flex-col flex-grow overflow-hidden">
+                <!-- 標題列 -->
+                <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-lg bg-amber-950/70 border border-amber-500/50 flex items-center justify-center text-amber-400">
+                            <i class="fa-solid fa-trophy"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg sm:text-xl font-black text-white">指揮官作戰戰績表</h2>
+                            <p class="text-xs text-slate-400">COMBAT RECORD ARCHIVE // 截圖請包含上方驗證碼</p>
+                        </div>
+                    </div>
+                    <button id="btn-close-records" type="button" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- 總覽 KPI 卡片區 -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-center">
+                        <span class="text-xs text-slate-400 block mb-1">總作戰場次</span>
+                        <span id="rec-total-games" class="text-xl font-black font-mono-tech text-white">0 場</span>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-center">
+                        <span class="text-xs text-slate-400 block mb-1">勝 / 敗 (勝率)</span>
+                        <span id="rec-win-rate" class="text-base sm:text-lg font-black font-mono-tech text-emerald-400">0勝0敗 (0%)</span>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-center">
+                        <span class="text-xs text-slate-400 block mb-1">平均炮擊次數</span>
+                        <span id="rec-avg-shots" class="text-xl font-black font-mono-tech text-cyan-400">0 發</span>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-center">
+                        <span class="text-xs text-slate-400 block mb-1">平均命中率</span>
+                        <span id="rec-avg-acc" class="text-xl font-black font-mono-tech text-amber-400">0%</span>
+                    </div>
+                </div>
+
+                <!-- 詳細戰績列表 (含對手名稱) -->
+                <div class="flex-grow overflow-y-auto border border-slate-800 rounded-xl bg-slate-950/60">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead class="bg-slate-900/95 text-slate-400 font-mono-tech sticky top-0 border-b border-slate-800">
+                            <tr>
+                                <th class="py-2.5 px-3">場次</th>
+                                <th class="py-2.5 px-3">交戰對手</th>
+                                <th class="py-2.5 px-3">作戰時間</th>
+                                <th class="py-2.5 px-3 text-center">勝負</th>
+                                <th class="py-2.5 px-3 text-right">炮擊次數</th>
+                                <th class="py-2.5 px-3 text-right">命中率</th>
+                            </tr>
+                        </thead>
+                        <tbody id="records-table-body" class="divide-y divide-slate-800/70 font-mono-tech"></tbody>
+                    </table>
+                    <div id="records-empty-state" class="py-12 text-center text-slate-500 hidden">
+                        <i class="fa-solid fa-folder-open text-3xl mb-2 block opacity-50"></i>
+                        <p class="text-sm">尚無任何作戰紀錄</p>
+                        <p class="text-xs mt-1">完成一場海戰對決後，戰績與對手名稱將自動登錄於此！</p>
+                    </div>
+                </div>
+
+                <!-- 底部操作列 -->
+                <div class="flex items-center justify-between mt-4 pt-3 border-t border-slate-800">
+                    <button id="btn-clear-records" type="button" class="btn-military px-3 py-2 rounded-lg bg-slate-800 hover:bg-rose-950 text-rose-400 border border-slate-700 text-xs font-bold flex items-center gap-1.5">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span id="clear-records-text">清除所有戰績</span>
+                    </button>
+                    <button id="btn-close-records-bottom" type="button" class="btn-military px-5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-bold">
+                        關閉視窗
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 音效合成器 ---
+        class SoundEffects {
+            constructor() { this.enabled = true; this.ctx = null; }
+            init() {
+                try {
+                    if (!this.ctx) {
+                        const AudioContext = window.AudioContext || window.webkitAudioContext;
+                        if (AudioContext) this.ctx = new AudioContext();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                } catch (e) {}
+            }
+            playPlace() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(220, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(440, this.ctx.currentTime + 0.08);
+                    gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(); osc.stop(this.ctx.currentTime + 0.08);
+                } catch (e) {}
+            }
+            playMiss() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+                try {
+                    const bufferSize = this.ctx.sampleRate * 0.25;
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.setValueAtTime(600, this.ctx.currentTime);
+                    filter.frequency.exponentialRampToValueAtTime(200, this.ctx.currentTime + 0.25);
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.25);
+                    noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+                    noise.start();
+                } catch (e) {}
+            }
+            playHit() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(140, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(30, this.ctx.currentTime + 0.35);
+                    gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.35);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(); osc.stop(this.ctx.currentTime + 0.35);
+                } catch (e) {}
+            }
+            playSunk() {
+                if (!this.enabled) return;
+                this.playHit();
+                setTimeout(() => this.playHit(), 150);
+            }
+        }
+        const sfx = new SoundEffects();
+
+        // --- 2. Session UID 與戰績管理系統 ---
+        const SESSION_UID_KEY = 'naval_command_session_uid_v1';
+        const STORAGE_KEY = 'naval_command_lan_records_v1';
+        let memorySessionUid = null;
+        let memoryRecordsFallback = [];
+
+        function getSessionUID() {
+            if (memorySessionUid) return memorySessionUid;
+            try {
+                const stored = window.sessionStorage.getItem(SESSION_UID_KEY);
+                if (stored && stored.length === 4) {
+                    memorySessionUid = stored;
+                    return memorySessionUid;
+                }
+            } catch (e) {}
+
+            const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+            let uid = '';
+            for (let i = 0; i < 4; i++) {
+                uid += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            memorySessionUid = uid;
+            try { window.sessionStorage.setItem(SESSION_UID_KEY, uid); } catch (e) {}
+            return uid;
+        }
+
+        function syncSessionUIDDisplays() {
+            const uid = getSessionUID();
+            const el1 = document.getElementById('gameover-session-uid');
+            const el2 = document.getElementById('records-session-uid');
+            if (el1) el1.textContent = uid;
+            if (el2) el2.textContent = uid;
+        }
+
+        function loadBattleRecords() {
+            try {
+                const raw = window.localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    memoryRecordsFallback = JSON.parse(raw);
+                    return memoryRecordsFallback;
+                }
+            } catch (e) {}
+            return memoryRecordsFallback;
+        }
+
+        function saveBattleRecord(won, opponentName, shots, hits, accuracy) {
+            const records = loadBattleRecords();
+            const now = new Date();
+            const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+            const newRecord = {
+                id: Date.now(),
+                matchNumber: records.length > 0 ? records[0].matchNumber + 1 : 1,
+                opponent: opponentName || '未知對手',
+                date: dateStr,
+                won: won,
+                shots: shots,
+                hits: hits,
+                accuracy: accuracy
+            };
+
+            records.unshift(newRecord);
+            if (records.length > 50) records.pop();
+            memoryRecordsFallback = records;
+
+            try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch (e) {}
+            updateHeaderRecordBadge();
+        }
+
+        function updateHeaderRecordBadge() {
+            const records = loadBattleRecords();
+            const badge = document.getElementById('header-record-badge');
+            if (!badge) return;
+            const total = records.length;
+            if (total === 0) {
+                badge.textContent = '0戰';
+            } else {
+                const wins = records.filter(r => r.won).length;
+                const winRate = Math.round((wins / total) * 100);
+                badge.textContent = `${total}戰 ${winRate}%勝`;
+            }
+        }
+
+        function renderRecordsModal() {
+            syncSessionUIDDisplays();
+            const records = loadBattleRecords();
+            const total = records.length;
+            const wins = records.filter(r => r.won).length;
+            const losses = total - wins;
+            const winRate = total > 0 ? Math.round((wins / total) * 100) : 0;
+            const avgShots = total > 0 ? Math.round(records.reduce((acc, r) => acc + r.shots, 0) / total) : 0;
+            const avgAcc = total > 0 ? Math.round(records.reduce((acc, r) => acc + r.accuracy, 0) / total) : 0;
+
+            document.getElementById('rec-total-games').textContent = `${total} 場`;
+            document.getElementById('rec-win-rate').textContent = `${wins}勝${losses}敗 (${winRate}%)`;
+            document.getElementById('rec-avg-shots').textContent = `${avgShots} 發`;
+            document.getElementById('rec-avg-acc').textContent = `${avgAcc}%`;
+
+            const tbody = document.getElementById('records-table-body');
+            const emptyState = document.getElementById('records-empty-state');
+            tbody.innerHTML = '';
+
+            if (total === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                records.forEach(rec => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-900/80 transition';
+                    tr.innerHTML = `
+                        <td class="py-2.5 px-3 text-slate-400 font-bold">#${rec.matchNumber}</td>
+                        <td class="py-2.5 px-3 text-cyan-300 font-bold truncate max-w-[120px]">${escapeHtml(rec.opponent)}</td>
+                        <td class="py-2.5 px-3 text-slate-400 text-xs">${rec.date}</td>
+                        <td class="py-2.5 px-3 text-center">
+                            ${rec.won 
+                                ? '<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700/60 text-xs font-bold">勝利</span>' 
+                                : '<span class="px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-700/60 text-xs font-bold">戰敗</span>'}
+                        </td>
+                        <td class="py-2.5 px-3 text-right text-slate-200 font-bold">${rec.shots} 發 <span class="text-[10px] text-slate-500">(${rec.hits}中)</span></td>
+                        <td class="py-2.5 px-3 text-right">
+                            <span class="font-bold ${rec.accuracy >= 40 ? 'text-emerald-400' : 'text-amber-400'}">${rec.accuracy}%</span>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+        }
+
+        // --- 3. 遊戲常數與艦隊設定 ---
+        const BOARD_SIZE = 10;
+        const ROW_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+        const FLEET_CONFIG = [
+            { id: 'carrier',    name: '航空母艦', size: 5, icon: 'fa-jet-fighter' },
+            { id: 'battleship', name: '戰列艦',   size: 4, icon: 'fa-ship' },
+            { id: 'cruiser',    name: '巡洋艦',   size: 3, icon: 'fa-ferry' },
+            { id: 'submarine',  name: '潛水艇',   size: 3, icon: 'fa-water' },
+            { id: 'destroyer',  name: '驅逐艦',   size: 2, icon: 'fa-anchor' }
+        ];
+
+        // --- 4. 連線與遊戲狀態 ---
+        let netState = {
+            mode: 'LAN', // 'LAN' | 'AI'
+            ws: null,
+            myId: '',
+            myName: '',
+            opponentId: '',
+            opponentName: '電腦 AI',
+            pendingChallengerId: '',
+            isFirstTurn: true,
+            myReady: false,
+            opponentReady: false
+        };
+
+        let gameState = {
+            phase: 'LOGIN', // 'LOGIN' | 'LOBBY' | 'SETUP' | 'PLAYING' | 'GAMEOVER'
+            turn: 'PLAYER',
+            orientation: 'H',
+            selectedShipId: 'carrier',
+            playerBoard: [],
+            enemyBoard: [], // LAN 模式下為已知敵方受擊紀錄陣列 { hit, status: 'UNKNOWN'|'MISS'|'HIT'|'SUNK', shipId }
+            playerShips: {},
+            enemyShips: {},  // AI 模式下存真實位置；LAN 模式下僅記錄已擊沉船隻
+            enemySunkIds: new Set(),
+            playerShots: 0,
+            playerHits: 0,
+            waitingReply: false,
+            ai: { mode: 'HUNT', targetQueue: [], hitChain: [] }
+        };
+
+        // DOM 參照
+        const viewLogin = document.getElementById('view-login');
+        const viewLobby = document.getElementById('view-lobby');
+        const viewGame  = document.getElementById('view-game');
+        const elPlayerBoard = document.getElementById('player-board');
+        const elEnemyBoard = document.getElementById('enemy-board');
+        const elSetupPanel = document.getElementById('setup-panel');
+        const elShipSelector = document.getElementById('ship-selector');
+        const elBattleLog = document.getElementById('battle-log');
+
+        function switchView(viewName) {
+            viewLogin.classList.add('hidden');
+            viewLobby.classList.add('hidden');
+            viewGame.classList.add('hidden');
+            document.getElementById('btn-back-lobby').classList.add('hidden');
+
+            if (viewName === 'LOGIN') {
+                viewLogin.classList.remove('hidden');
+            } else if (viewName === 'LOBBY') {
+                viewLobby.classList.remove('hidden');
+                updateTurnBanner('區網作戰大廳：請挑選對手發起挑戰', 'cyan');
+            } else if (viewName === 'GAME') {
+                viewGame.classList.remove('hidden');
+                if (netState.mode === 'LAN') {
+                    document.getElementById('btn-back-lobby').classList.remove('hidden');
+                }
+            }
+        }
+
+        // --- 5. WebSocket 連線與大廳邏輯 ---
+        function connectToLanServer() {
+            const nameInput = document.getElementById('input-player-name').value.trim();
+            let hostInput = document.getElementById('input-server-url').value.trim();
+            const errBox = document.getElementById('login-error-msg');
+            const errText = document.getElementById('login-error-text');
+
+            if (!nameInput) {
+                errText.textContent = '請先輸入您的指揮官名稱！';
+                errBox.classList.remove('hidden');
+                return;
+            }
+            if (!hostInput) hostInput = 'localhost:8080';
+            hostInput = hostInput.replace(/^ws?:\/\//i, '').replace(/\/+$/, '');
+
+            errBox.classList.add('hidden');
+            const btn = document.getElementById('btn-connect-ws');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在連線至伺服器...';
+
+            try {
+                const ws = new WebSocket(`ws://${hostInput}/`);
+                netState.ws = ws;
+                netState.mode = 'LAN';
+                netState.myName = nameInput;
+
+                ws.onopen = () => {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-plug"></i> 連線進入作戰大廳';
+                    sendWs({ type: 'LOGIN', name: nameInput });
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const msg = JSON.parse(event.data);
+                        handleWsMessage(msg);
+                    } catch (e) {}
+                };
+
+                ws.onerror = () => {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-plug"></i> 連線進入作戰大廳';
+                    errText.textContent = `無法連線至 ws://${hostInput}，請確認 C# 伺服器是否已啟動及 IP 是否正確。`;
+                    errBox.classList.remove('hidden');
+                };
+
+                ws.onclose = () => {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-plug"></i> 連線進入作戰大廳';
+                    if (gameState.phase !== 'LOGIN' && netState.mode === 'LAN') {
+                        document.getElementById('header-player-info').textContent = '與伺服器斷開連線';
+                        updateTurnBanner('連線已中斷', 'rose');
+                        switchView('LOGIN');
+                        errText.textContent = '與區網伺服器的連線已中斷，請重新連線。';
+                        errBox.classList.remove('hidden');
+                        gameState.phase = 'LOGIN';
+                    }
+                };
+            } catch (e) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-plug"></i> 連線進入作戰大廳';
+                errText.textContent = '伺服器位址格式錯誤！';
+                errBox.classList.remove('hidden');
+            }
+        }
+
+        function sendWs(payload) {
+            if (netState.ws && netState.ws.readyState === WebSocket.OPEN) {
+                netState.ws.send(JSON.stringify(payload));
+            }
+        }
+
+        function handleWsMessage(msg) {
+            switch (msg.type) {
+                case 'LOGIN_OK':
+                    netState.myId = msg.id;
+                    netState.myName = msg.name;
+                    gameState.phase = 'LOBBY';
+                    document.getElementById('header-player-info').innerHTML = 
+                        `指揮官：<span class="text-cyan-400 font-bold">${escapeHtml(netState.myName)}</span> <span class="font-mono-tech text-slate-500">(#${netState.myId})</span>`;
+                    switchView('LOBBY');
+                    sfx.playPlace();
+                    break;
+
+                case 'LOBBY_UPDATE':
+                    renderLobbyPlayers(msg.players || []);
+                    break;
+
+                case 'CHALLENGE_RECEIVED':
+                    if (gameState.phase !== 'LOBBY') {
+                        sendWs({ type: 'CHALLENGE_RESPONSE', fromId: msg.fromId, accepted: false });
+                        return;
+                    }
+                    netState.pendingChallengerId = msg.fromId;
+                    document.getElementById('challenger-name-display').textContent = msg.fromName;
+                    document.getElementById('challenge-modal').classList.remove('hidden');
+                    sfx.playPlace();
+                    break;
+
+                case 'CHALLENGE_DECLINED':
+                    document.getElementById('waiting-challenge-banner').classList.add('hidden');
+                    alert(`指揮官【${msg.byName}】婉拒了您的挑戰。`);
+                    break;
+
+                case 'ERROR':
+                    document.getElementById('waiting-challenge-banner').classList.add('hidden');
+                    alert(msg.message);
+                    break;
+
+                case 'MATCH_START':
+                    document.getElementById('challenge-modal').classList.add('hidden');
+                    document.getElementById('waiting-challenge-banner').classList.add('hidden');
+                    netState.opponentId = msg.opponentId;
+                    netState.opponentName = msg.opponentName;
+                    netState.isFirstTurn = msg.isFirst;
+                    startSetupPhase();
+                    break;
+
+                case 'OPPONENT_READY':
+                    netState.opponentReady = true;
+                    addLog(`📡 對手【${netState.opponentName}】已完成艦隊佈陣，正等待我方就緒！`, 'info');
+                    break;
+
+                case 'BATTLE_START':
+                    beginLanBattle();
+                    break;
+
+                // 收到對手的開火座標 -> 我方判斷是否命中並回傳結果
+                case 'FIRE':
+                    handleIncomingFire(msg.r, msg.c);
+                    break;
+
+                // 收到我方開火的判定結果 -> 更新敵方雷達圖
+                case 'FIRE_RESULT':
+                    handleOutgoingFireResult(msg);
+                    break;
+
+                case 'GAME_OVER':
+                    // 對手通知我方已獲勝
+                    if (gameState.phase === 'PLAYING') {
+                        endGame(true);
+                    }
+                    break;
+
+                case 'SURRENDER':
+                    if (gameState.phase === 'PLAYING' || gameState.phase === 'SETUP') {
+                        addLog(`🏳️ 對手【${netState.opponentName}】已投降撤退！`, 'highlight');
+                        if (gameState.phase === 'PLAYING') {
+                            endGame(true);
+                        } else {
+                            alert(`對手【${netState.opponentName}】已離開戰局，將返回作戰大廳。`);
+                            returnToLobby();
+                        }
+                    }
+                    break;
+
+                case 'OPPONENT_DISCONNECTED':
+                    if (gameState.phase === 'PLAYING') {
+                        addLog(`⚠️ ${msg.message}`, 'highlight');
+                        endGame(true);
+                    } else if (gameState.phase === 'SETUP') {
+                        alert(msg.message);
+                        returnToLobby();
+                    }
+                    break;
+            }
+        }
+
+        function renderLobbyPlayers(players) {
+            const container = document.getElementById('lobby-player-list');
+            const emptyHint = document.getElementById('lobby-empty-hint');
+            document.getElementById('lobby-online-count').textContent = `${players.length} 人在線`;
+
+            const others = players.filter(p => p.id !== netState.myId);
+            container.innerHTML = '';
+
+            if (others.length === 0) {
+                emptyHint.classList.remove('hidden');
+                return;
+            }
+            emptyHint.classList.add('hidden');
+
+            others.forEach(p => {
+                const isIdle = p.status === 'IDLE';
+                const card = document.createElement('div');
+                card.className = 'bg-slate-950/90 border border-slate-800 hover:border-cyan-600/60 rounded-xl p-4 flex items-center justify-between transition';
+                card.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg ${isIdle ? 'bg-cyan-950 text-cyan-400 border-cyan-700/50' : 'bg-amber-950 text-amber-400 border-amber-700/50'} border flex items-center justify-center font-bold">
+                            <i class="fa-solid ${isIdle ? 'fa-ship' : 'fa-crosshairs'}"></i>
+                        </div>
+                        <div>
+                            <div class="font-bold text-white text-sm flex items-center gap-2">
+                                ${escapeHtml(p.name)}
+                                <span class="text-[11px] font-mono-tech text-slate-500">#${p.id}</span>
+                            </div>
+                            <span class="text-xs font-bold ${isIdle ? 'text-emerald-400' : 'text-amber-400'}">
+                                ${isIdle ? '● 待命中 (可發起挑戰)' : '● 正在激戰中'}
+                            </span>
+                        </div>
+                    </div>
+                    <button type="button" ${isIdle ? '' : 'disabled'} class="btn-challenge btn-military px-3.5 py-2 rounded-lg ${isIdle ? 'bg-cyan-600 hover:bg-cyan-500 text-white' : 'bg-slate-800 text-slate-500'} text-xs font-black">
+                        ${isIdle ? '發起挑戰' : '對戰中'}
+                    </button>
+                `;
+
+                if (isIdle) {
+                    card.querySelector('.btn-challenge').addEventListener('click', () => {
+                        sendWs({ type: 'CHALLENGE', targetId: p.id });
+                        document.getElementById('waiting-challenge-text').textContent = `已向【${p.name}】送出挑戰請求，等待對方答應...`;
+                        document.getElementById('waiting-challenge-banner').classList.remove('hidden');
+                    });
+                }
+                container.appendChild(card);
+            });
+        }
+
+        function returnToLobby() {
+            if (netState.mode === 'LAN') {
+                sendWs({ type: 'RETURN_LOBBY' });
+                gameState.phase = 'LOBBY';
+                document.getElementById('game-over-modal').classList.add('hidden');
+                switchView('LOBBY');
+            } else {
+                startOfflineAiMatch();
+            }
+        }
+
+        // --- 6. 佈陣與對戰初始化 ---
+        function startOfflineAiMatch() {
+            netState.mode = 'AI';
+            netState.myName = document.getElementById('input-player-name').value.trim() || '單機指揮官';
+            netState.opponentName = '電腦 AI';
+            netState.isFirstTurn = true;
+            document.getElementById('header-player-info').innerHTML = `單機練習模式 // 指揮官：<span class="text-cyan-400 font-bold">${escapeHtml(netState.myName)}</span>`;
+            startSetupPhase();
+        }
+
+        function startSetupPhase() {
+            syncSessionUIDDisplays();
+            gameState.phase = 'SETUP';
+            gameState.turn = 'PLAYER';
+            gameState.orientation = 'H';
+            gameState.selectedShipId = 'carrier';
+            gameState.playerShots = 0;
+            gameState.playerHits = 0;
+            gameState.waitingReply = false;
+            gameState.enemySunkIds = new Set();
+            gameState.ai = { mode: 'HUNT', targetQueue: [], hitChain: [] };
+
+            netState.myReady = false;
+            netState.opponentReady = false;
+
+            gameState.playerBoard = createEmptyBoard();
+            gameState.enemyBoard = createEmptyBoard();
+            gameState.playerShips = {};
+            gameState.enemyShips = {};
+
+            switchView('GAME');
+            elSetupPanel.classList.remove('hidden');
+            document.getElementById('enemy-board-overlay').classList.remove('hidden');
+            document.getElementById('overlay-icon').className = 'fa-solid fa-lock text-3xl text-slate-500 mb-2';
+            document.getElementById('overlay-title').textContent = '敵方海域雷達尚未解鎖';
+            document.getElementById('overlay-desc').textContent = '請先完成我方五艘戰艦的戰術部署';
+            document.getElementById('enemy-radar-sweep').classList.add('hidden');
+            document.getElementById('game-over-modal').classList.add('hidden');
+
+            document.getElementById('orientation-text').textContent = '水平 (橫向)';
+            const btnStart = document.getElementById('btn-start');
+            btnStart.disabled = true;
+            document.getElementById('btn-start-text').textContent = netState.mode === 'LAN' ? '確認部署並備戰！' : '確認部署並開戰！';
+
+            document.getElementById('setup-opponent-tag').textContent = `VS ${netState.opponentName}`;
+            document.getElementById('player-board-title').textContent = `我方防禦海域 (${netState.myName})`;
+            document.getElementById('enemy-board-title').textContent = `敵方偵測海域 (${netState.opponentName})`;
+            document.getElementById('btn-surrender-text').textContent = netState.mode === 'LAN' ? '投降並返回大廳' : '重新開始單機戰役';
+
+            updateLiveStats();
+            updateHeaderRecordBadge();
+            updateTurnBanner('階段一：艦隊戰術佈陣', 'amber');
+
+            renderGridDOM(elPlayerBoard, 'PLAYER');
+            renderGridDOM(elEnemyBoard, 'ENEMY');
+            renderShipSelector();
+            renderFleetStatus();
+
+            elBattleLog.innerHTML = '';
+            addLog(`對戰配對成立！對手：【${netState.opponentName}】`, 'highlight');
+            addLog('請在左側海域部署五艘作戰艦艇。', 'system');
+        }
+
+        function createEmptyBoard() {
+            return Array.from({ length: BOARD_SIZE }, () =>
+                Array.from({ length: BOARD_SIZE }, () => ({ shipId: null, hit: false, status: 'UNKNOWN' }))
+            );
+        }
+
+        function updateLiveStats() {
+            const acc = gameState.playerShots > 0 
+                ? Math.round((gameState.playerHits / gameState.playerShots) * 100) 
+                : 0;
+            document.getElementById('live-shots').textContent = `${gameState.playerShots} 發`;
+            document.getElementById('live-accuracy').textContent = `${acc}%`;
+        }
+
+        // --- 7. 棋盤 DOM 與佈陣邏輯 ---
+        function renderGridDOM(container, owner) {
+            container.innerHTML = '';
+            const corner = document.createElement('div');
+            corner.className = 'coord-label text-cyan-600';
+            corner.innerHTML = '<i class="fa-solid fa-crosshairs text-[10px]"></i>';
+            container.appendChild(corner);
+
+            for (let c = 0; c < BOARD_SIZE; c++) {
+                const colLabel = document.createElement('div');
+                colLabel.className = 'coord-label';
+                colLabel.textContent = c + 1;
+                container.appendChild(colLabel);
+            }
+
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                const rowLabel = document.createElement('div');
+                rowLabel.className = 'coord-label';
+                rowLabel.textContent = ROW_LABELS[r];
+                container.appendChild(rowLabel);
+
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = `cell ${owner === 'ENEMY' ? 'enemy-cell' : 'player-cell'}`;
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+
+                    if (owner === 'PLAYER') {
+                        cell.addEventListener('mouseenter', () => handleCellHover(r, c));
+                        cell.addEventListener('mouseleave', clearPreview);
+                        cell.addEventListener('click', () => handlePlayerPlaceShip(r, c));
+                    } else {
+                        cell.addEventListener('click', () => handlePlayerAttack(r, c));
+                    }
+                    container.appendChild(cell);
+                }
+            }
+        }
+
+        function renderShipSelector() {
+            elShipSelector.innerHTML = '';
+            FLEET_CONFIG.forEach(ship => {
+                const isPlaced = Boolean(gameState.playerShips[ship.id]);
+                const isSelected = gameState.selectedShipId === ship.id && !isPlaced;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.disabled = netState.myReady;
+                btn.className = `p-2.5 rounded-lg border text-left transition flex flex-col justify-between gap-1.5 ${
+                    isPlaced 
+                        ? 'bg-emerald-950/40 border-emerald-700/50 text-emerald-400 opacity-75' 
+                        : isSelected 
+                            ? 'bg-cyan-950/90 border-cyan-400 text-white shadow-[0_0_12px_rgba(6,182,212,0.4)]' 
+                            : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500'
+                }`;
+
+                let dotsHtml = '<div class="flex gap-1">';
+                for (let i = 0; i < ship.size; i++) {
+                    dotsHtml += `<span class="w-2.5 h-2.5 rounded-sm ${isPlaced ? 'bg-emerald-500' : isSelected ? 'bg-cyan-400' : 'bg-slate-500'}"></span>`;
+                }
+                dotsHtml += '</div>';
+
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-xs font-bold flex items-center gap-1.5">
+                            <i class="fa-solid ${ship.icon}"></i> ${ship.name}
+                        </span>
+                        <span class="text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-slate-900 text-slate-400">${ship.size}格</span>
+                    </div>
+                    <div class="flex items-center justify-between w-full mt-1">
+                        ${dotsHtml}
+                        <span class="text-[10px] font-bold">${isPlaced ? '已部署' : isSelected ? '部署中' : '待命'}</span>
+                    </div>
+                `;
+
+                btn.addEventListener('click', () => {
+                    if (netState.myReady) return;
+                    if (isPlaced) {
+                        removeShipFromBoard(gameState.playerBoard, gameState.playerShips, ship.id);
+                        updateBoardVisuals('PLAYER');
+                        renderFleetStatus();
+                    }
+                    gameState.selectedShipId = ship.id;
+                    renderShipSelector();
+                    checkAllShipsPlaced();
+                });
+
+                elShipSelector.appendChild(btn);
+            });
+        }
+
+        function canPlaceShip(board, r, c, size, orientation) {
+            const coords = [];
+            for (let i = 0; i < size; i++) {
+                const nr = orientation === 'V' ? r + i : r;
+                const nc = orientation === 'H' ? c + i : c;
+                if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) return { valid: false, coords: [] };
+                if (board[nr][nc].shipId !== null) return { valid: false, coords: [] };
+                coords.push({ r: nr, c: nc });
+            }
+            return { valid: true, coords };
+        }
+
+        function handleCellHover(r, c) {
+            if (gameState.phase !== 'SETUP' || netState.myReady || !gameState.selectedShipId) return;
+            clearPreview();
+            const shipConfig = FLEET_CONFIG.find(s => s.id === gameState.selectedShipId);
+            if (!shipConfig) return;
+
+            const { valid, coords } = canPlaceShip(gameState.playerBoard, r, c, shipConfig.size, gameState.orientation);
+            const previewCoords = valid ? coords : [];
+            if (!valid) {
+                for (let i = 0; i < shipConfig.size; i++) {
+                    const nr = gameState.orientation === 'V' ? r + i : r;
+                    const nc = gameState.orientation === 'H' ? c + i : c;
+                    if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE) previewCoords.push({ r: nr, c: nc });
+                }
+            }
+            previewCoords.forEach(pt => {
+                const cellEl = elPlayerBoard.querySelector(`.cell[data-r="${pt.r}"][data-c="${pt.c}"]`);
+                if (cellEl) cellEl.classList.add(valid ? 'preview-valid' : 'preview-invalid');
+            });
+        }
+
+        function clearPreview() {
+            elPlayerBoard.querySelectorAll('.preview-valid, .preview-invalid').forEach(el => {
+                el.classList.remove('preview-valid', 'preview-invalid');
+            });
+        }
+
+        function handlePlayerPlaceShip(r, c) {
+            if (gameState.phase !== 'SETUP' || netState.myReady || !gameState.selectedShipId) return;
+            const shipConfig = FLEET_CONFIG.find(s => s.id === gameState.selectedShipId);
+            if (!shipConfig) return;
+
+            if (gameState.playerShips[shipConfig.id]) {
+                removeShipFromBoard(gameState.playerBoard, gameState.playerShips, shipConfig.id);
+            }
+
+            const { valid, coords } = canPlaceShip(gameState.playerBoard, r, c, shipConfig.size, gameState.orientation);
+            if (!valid) {
+                addLog(`無法在此處部署【${shipConfig.name}】：空間不足或重疊！`, 'warning');
+                return;
+            }
+
+            placeShipOnBoard(gameState.playerBoard, gameState.playerShips, shipConfig, coords);
+            sfx.playPlace();
+            clearPreview();
+            updateBoardVisuals('PLAYER');
+            renderFleetStatus();
+
+            const nextShip = FLEET_CONFIG.find(s => !gameState.playerShips[s.id]);
+            gameState.selectedShipId = nextShip ? nextShip.id : null;
+            renderShipSelector();
+            checkAllShipsPlaced();
+        }
+
+        function placeShipOnBoard(board, shipsDict, shipConfig, coords) {
+            coords.forEach(pt => { board[pt.r][pt.c].shipId = shipConfig.id; });
+            shipsDict[shipConfig.id] = { ...shipConfig, coords, hits: 0, sunk: false };
+        }
+
+        function removeShipFromBoard(board, shipsDict, shipId) {
+            const ship = shipsDict[shipId];
+            if (!ship) return;
+            ship.coords.forEach(pt => { board[pt.r][pt.c].shipId = null; });
+            delete shipsDict[shipId];
+        }
+
+        function randomDeployFleet(board, shipsDict) {
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) board[r][c] = { shipId: null, hit: false, status: 'UNKNOWN' };
+            }
+            Object.keys(shipsDict).forEach(k => delete shipsDict[k]);
+            FLEET_CONFIG.forEach(ship => {
+                let placed = false, attempts = 0;
+                while (!placed && attempts < 200) {
+                    attempts++;
+                    const orientation = Math.random() < 0.5 ? 'H' : 'V';
+                    const r = Math.floor(Math.random() * BOARD_SIZE);
+                    const c = Math.floor(Math.random() * BOARD_SIZE);
+                    const { valid, coords } = canPlaceShip(board, r, c, ship.size, orientation);
+                    if (valid) { placeShipOnBoard(board, shipsDict, ship, coords); placed = true; }
+                }
+            });
+        }
+
+        function checkAllShipsPlaced() {
+            const allPlaced = FLEET_CONFIG.every(s => Boolean(gameState.playerShips[s.id]));
+            document.getElementById('btn-start').disabled = !allPlaced || netState.myReady;
+        }
+
+        function toggleOrientation() {
+            if (netState.myReady) return;
+            gameState.orientation = gameState.orientation === 'H' ? 'V' : 'H';
+            document.getElementById('orientation-text').textContent = gameState.orientation === 'H' ? '水平 (橫向)' : '垂直 (縱向)';
+        }
+
+        // --- 8. 確認部署並開始對戰 ---
+        function confirmDeployment() {
+            if (Object.keys(gameState.playerShips).length < FLEET_CONFIG.length) return;
+            sfx.playPlace();
+
+            if (netState.mode === 'AI') {
+                randomDeployFleet(gameState.enemyBoard, gameState.enemyShips);
+                gameState.phase = 'PLAYING';
+                gameState.turn = 'PLAYER';
+                elSetupPanel.classList.add('hidden');
+                document.getElementById('enemy-board-overlay').classList.add('hidden');
+                document.getElementById('enemy-radar-sweep').classList.remove('hidden');
+                updateBoardVisuals('PLAYER');
+                updateBoardVisuals('ENEMY');
+                renderFleetStatus();
+                updateTurnBanner('我方回合：請點擊敵方海域開火', 'cyan');
+                addLog('=== 戰鬥警報！單機模擬戰開始 ===', 'highlight');
+            } else {
+                // LAN 連線模式：鎖定佈陣，發送 READY 給伺服器
+                netState.myReady = true;
+                document.getElementById('btn-start').disabled = true;
+                document.getElementById('btn-start-text').textContent = '已就緒，等待對手部署...';
+                document.getElementById('btn-rotate').disabled = true;
+                document.getElementById('btn-random').disabled = true;
+                document.getElementById('btn-clear').disabled = true;
+                renderShipSelector();
+
+                document.getElementById('overlay-icon').className = 'fa-solid fa-hourglass-half fa-spin text-3xl text-amber-400 mb-2';
+                document.getElementById('overlay-title').textContent = '我方艦隊已就緒！';
+                document.getElementById('overlay-desc').textContent = `正在等待對手【${netState.opponentName}】完成艦隊部署...`;
+                updateTurnBanner(`等待對手【${netState.opponentName}】部署中...`, 'amber');
+                addLog('我方艦隊部署確認完畢，已發送備戰訊號！', 'info');
+
+                sendWs({ type: 'READY' });
+            }
+        }
+
+        function beginLanBattle() {
+            gameState.phase = 'PLAYING';
+            gameState.turn = netState.isFirstTurn ? 'PLAYER' : 'OPPONENT';
+
+            elSetupPanel.classList.add('hidden');
+            document.getElementById('enemy-board-overlay').classList.add('hidden');
+            document.getElementById('enemy-radar-sweep').classList.remove('hidden');
+
+            // 恢復佈陣按鈕啟用狀態供下局使用
+            document.getElementById('btn-rotate').disabled = false;
+            document.getElementById('btn-random').disabled = false;
+            document.getElementById('btn-clear').disabled = false;
+
+            updateBoardVisuals('PLAYER');
+            updateBoardVisuals('ENEMY');
+            renderFleetStatus();
+            sfx.playPlace();
+
+            addLog('=== 雙方部署完成！海戰正式開打 ===', 'highlight');
+            if (gameState.turn === 'PLAYER') {
+                updateTurnBanner('我方回合 (先攻)：請點擊敵方海域開火！', 'cyan');
+                addLog('我方取得先攻權，請指揮官下令首輪砲擊！', 'info');
+            } else {
+                updateTurnBanner(`敵軍回合：等待【${netState.opponentName}】開火...`, 'rose');
+                addLog(`對手【${netState.opponentName}】取得先攻權，請準備防禦！`, 'warning');
+            }
+        }
+
+        // --- 9. 玩家開火與 WebSocket 雙向同步 ---
+        function handlePlayerAttack(r, c) {
+            if (gameState.phase !== 'PLAYING' || gameState.turn !== 'PLAYER' || gameState.waitingReply) return;
+
+            const cellData = gameState.enemyBoard[r][c];
+            if (cellData.hit) return;
+
+            if (netState.mode === 'AI') {
+                // 單機 AI 判定
+                cellData.hit = true;
+                gameState.playerShots++;
+                const coordStr = `${ROW_LABELS[r]}${c + 1}`;
+
+                if (cellData.shipId) {
+                    gameState.playerHits++;
+                    const ship = gameState.enemyShips[cellData.shipId];
+                    ship.hits++;
+                    if (ship.hits >= ship.size) {
+                        ship.sunk = true;
+                        gameState.enemySunkIds.add(ship.id);
+                        sfx.playSunk();
+                        addLog(`🎯 座標 [${coordStr}] 命中並擊沉敵方【${ship.name}】！`, 'sunk');
+                    } else {
+                        sfx.playHit();
+                        addLog(`🔥 座標 [${coordStr}] 精準命中敵方船艦！`, 'hit');
+                    }
+                } else {
+                    sfx.playMiss();
+                    addLog(`🌊 座標 [${coordStr}] 砲擊落空，僅激起水花。`, 'miss');
+                }
+
+                updateLiveStats();
+                updateBoardVisuals('ENEMY');
+                renderFleetStatus();
+
+                if (gameState.enemySunkIds.size >= FLEET_CONFIG.length) {
+                    endGame(true);
+                    return;
+                }
+
+                gameState.turn = 'OPPONENT';
+                updateTurnBanner('敵軍回合：電腦 AI 正在瞄準...', 'rose');
+                setTimeout(executeAITurn, 650);
+            } else {
+                // LAN 連線模式：發送開火座標給對手判定
+                gameState.waitingReply = true;
+                sendWs({ type: 'FIRE', r, c });
+                updateTurnBanner('砲彈飛行中，等待雷達回傳命中判定...', 'amber');
+            }
+        }
+
+        // 收到對手的開火 (我方被攻擊)
+        function handleIncomingFire(r, c) {
+            if (gameState.phase !== 'PLAYING') return;
+            const cellData = gameState.playerBoard[r][c];
+            cellData.hit = true;
+            const coordStr = `${ROW_LABELS[r]}${c + 1}`;
+
+            let result = 'MISS';
+            let sunkShip = null;
+
+            if (cellData.shipId) {
+                const ship = gameState.playerShips[cellData.shipId];
+                ship.hits++;
+                if (ship.hits >= ship.size) {
+                    ship.sunk = true;
+                    result = 'SUNK';
+                    sunkShip = { id: ship.id, name: ship.name, coords: ship.coords };
+                    sfx.playSunk();
+                    addLog(`⚠️ 警報！【${netState.opponentName}】擊中 [${coordStr}]，我方【${ship.name}】已沉沒！`, 'danger');
+                } else {
+                    result = 'HIT';
+                    sfx.playHit();
+                    addLog(`💥 警告！我方【${ship.name}】在 [${coordStr}] 遭到砲擊受損！`, 'warning');
+                }
+            } else {
+                sfx.playMiss();
+                addLog(`🛡️ 對手砲擊 [${coordStr}] 偏離目標，我方艦隊無傷。`, 'miss');
+            }
+
+            updateBoardVisuals('PLAYER');
+            renderFleetStatus();
+
+            const allMyShipsSunk = FLEET_CONFIG.every(cfg => gameState.playerShips[cfg.id] && gameState.playerShips[cfg.id].sunk);
+
+            // 回傳判定結果給對手
+            sendWs({
+                type: 'FIRE_RESULT',
+                r, c,
+                result,
+                sunkShip,
+                allSunk: allMyShipsSunk
+            });
+
+            if (allMyShipsSunk) {
+                endGame(false);
+            } else {
+                gameState.turn = 'PLAYER';
+                updateTurnBanner('我方回合：請點擊敵方海域開火！', 'cyan');
+            }
+        }
+
+        // 收到我方開火的結果回報
+        function handleOutgoingFireResult(msg) {
+            gameState.waitingReply = false;
+            const { r, c, result, sunkShip, allSunk } = msg;
+            const cellData = gameState.enemyBoard[r][c];
+            cellData.hit = true;
+            cellData.status = result;
+
+            gameState.playerShots++;
+            const coordStr = `${ROW_LABELS[r]}${c + 1}`;
+
+            if (result === 'HIT') {
+                gameState.playerHits++;
+                sfx.playHit();
+                addLog(`🔥 座標 [${coordStr}] 精準命中敵方船艦！`, 'hit');
+            } else if (result === 'SUNK') {
+                gameState.playerHits++;
+                sfx.playSunk();
+                if (sunkShip) {
+                    gameState.enemySunkIds.add(sunkShip.id);
+                    sunkShip.coords.forEach(pt => {
+                        gameState.enemyBoard[pt.r][pt.c].hit = true;
+                        gameState.enemyBoard[pt.r][pt.c].status = 'SUNK';
+                    });
+                    addLog(`🎯 座標 [${coordStr}] 命中並徹底擊沉對手【${sunkShip.name}】！`, 'sunk');
+                }
+            } else {
+                sfx.playMiss();
+                addLog(`🌊 座標 [${coordStr}] 砲擊落空，僅激起水花。`, 'miss');
+            }
+
+            updateLiveStats();
+            updateBoardVisuals('ENEMY');
+            renderFleetStatus();
+
+            if (allSunk || gameState.enemySunkIds.size >= FLEET_CONFIG.length) {
+                endGame(true);
+            } else {
+                gameState.turn = 'OPPONENT';
+                updateTurnBanner(`敵軍回合：等待【${netState.opponentName}】開火...`, 'rose');
+            }
+        }
+
+        // --- 10. 單機 AI 邏輯 ---
+        function executeAITurn() {
+            if (gameState.phase !== 'PLAYING' || netState.mode !== 'AI') return;
+            let target = null;
+            while (gameState.ai.targetQueue.length > 0) {
+                const candidate = gameState.ai.targetQueue.shift();
+                if (!gameState.playerBoard[candidate.r][candidate.c].hit) { target = candidate; break; }
+            }
+            if (!target) {
+                const available = [], parity = [];
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    for (let c = 0; c < BOARD_SIZE; c++) {
+                        if (!gameState.playerBoard[r][c].hit) {
+                            available.push({ r, c });
+                            if ((r + c) % 2 === 0) parity.push({ r, c });
+                        }
+                    }
+                }
+                const pool = parity.length > 0 ? parity : available;
+                target = pool[Math.floor(Math.random() * pool.length)];
+            }
+
+            const { r, c } = target;
+            const cellData = gameState.playerBoard[r][c];
+            cellData.hit = true;
+            const coordStr = `${ROW_LABELS[r]}${c + 1}`;
+
+            if (cellData.shipId) {
+                const ship = gameState.playerShips[cellData.shipId];
+                ship.hits++;
+                if (ship.hits >= ship.size) {
+                    ship.sunk = true;
+                    sfx.playSunk();
+                    addLog(`⚠️ 警報！電腦 AI 擊中 [${coordStr}]，我方【${ship.name}】沉沒！`, 'danger');
+                    gameState.ai.targetQueue = [];
+                } else {
+                    sfx.playHit();
+                    addLog(`💥 警告！我方【${ship.name}】在 [${coordStr}] 受損！`, 'warning');
+                    [[-1,0],[1,0],[0,-1],[0,1]].sort(() => Math.random()-0.5).forEach(([dr, dc]) => {
+                        const nr = r + dr, nc = c + dc;
+                        if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && !gameState.playerBoard[nr][nc].hit) {
+                            gameState.ai.targetQueue.push({ r: nr, c: nc });
+                        }
+                    });
+                }
+            } else {
+                sfx.playMiss();
+                addLog(`🛡️ 電腦 AI 砲擊 [${coordStr}] 落空。`, 'miss');
+            }
+
+            updateBoardVisuals('PLAYER');
+            renderFleetStatus();
+
+            if (FLEET_CONFIG.every(cfg => gameState.playerShips[cfg.id] && gameState.playerShips[cfg.id].sunk)) {
+                endGame(false);
+                return;
+            }
+            gameState.turn = 'PLAYER';
+            updateTurnBanner('我方回合：請點擊敵方海域開火', 'cyan');
+        }
+
+        // --- 11. 畫面更新與視覺渲染 ---
+        function updateBoardVisuals(owner) {
+            const isPlayer = owner === 'PLAYER';
+            const boardData = isPlayer ? gameState.playerBoard : gameState.enemyBoard;
+            const container = isPlayer ? elPlayerBoard : elEnemyBoard;
+
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const cellEl = container.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+                    const data = boardData[r][c];
+                    cellEl.className = `cell ${isPlayer ? 'player-cell' : 'enemy-cell'}`;
+                    cellEl.innerHTML = '';
+
+                    if (isPlayer) {
+                        const ship = data.shipId ? gameState.playerShips[data.shipId] : null;
+                        if (ship) cellEl.classList.add('ship');
+                        if (data.hit) {
+                            if (ship) {
+                                if (ship.sunk) {
+                                    cellEl.classList.add('sunk');
+                                    cellEl.innerHTML = '<i class="fa-solid fa-skull text-red-400 text-xs sm:text-sm"></i>';
+                                } else {
+                                    cellEl.classList.add('hit');
+                                    cellEl.innerHTML = '<i class="fa-solid fa-fire text-amber-400 text-xs sm:text-sm animate-pulse"></i>';
+                                }
+                            } else {
+                                cellEl.classList.add('miss');
+                            }
+                        }
+                    } else {
+                        // 敵方棋盤
+                        if (netState.mode === 'AI') {
+                            const ship = data.shipId ? gameState.enemyShips[data.shipId] : null;
+                            if (ship && ship.sunk) cellEl.classList.add('ship');
+                            if (data.hit) {
+                                if (ship) {
+                                    if (ship.sunk) {
+                                        cellEl.classList.add('sunk');
+                                        cellEl.innerHTML = '<i class="fa-solid fa-skull text-red-400 text-xs sm:text-sm"></i>';
+                                    } else {
+                                        cellEl.classList.add('hit');
+                                        cellEl.innerHTML = '<i class="fa-solid fa-fire text-amber-400 text-xs sm:text-sm animate-pulse"></i>';
+                                    }
+                                } else {
+                                    cellEl.classList.add('miss');
+                                }
+                            }
+                        } else {
+                            // LAN 連線模式依據回傳狀態顯示
+                            if (data.hit) {
+                                if (data.status === 'SUNK') {
+                                    cellEl.classList.add('ship', 'sunk');
+                                    cellEl.innerHTML = '<i class="fa-solid fa-skull text-red-400 text-xs sm:text-sm"></i>';
+                                } else if (data.status === 'HIT') {
+                                    cellEl.classList.add('hit');
+                                    cellEl.innerHTML = '<i class="fa-solid fa-fire text-amber-400 text-xs sm:text-sm animate-pulse"></i>';
+                                } else {
+                                    cellEl.classList.add('miss');
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function renderFleetStatus() {
+            // 我方艦隊
+            const pContainer = document.getElementById('player-fleet-status');
+            pContainer.innerHTML = '';
+            let pAlive = 0;
+            FLEET_CONFIG.forEach(cfg => {
+                const ship = gameState.playerShips[cfg.id];
+                const isSunk = ship && ship.sunk;
+                if (!isSunk) pAlive++;
+                pContainer.appendChild(createFleetBadge(cfg, isSunk, true));
+            });
+            document.getElementById('player-ships-alive').textContent = `${pAlive} / ${FLEET_CONFIG.length} 存活`;
+
+            // 敵方艦隊
+            const eContainer = document.getElementById('enemy-fleet-status');
+            eContainer.innerHTML = '';
+            let eAlive = 0;
+            FLEET_CONFIG.forEach(cfg => {
+                const isSunk = gameState.enemySunkIds.has(cfg.id);
+                if (!isSunk) eAlive++;
+                eContainer.appendChild(createFleetBadge(cfg, isSunk, false));
+            });
+            document.getElementById('enemy-ships-alive').textContent = `${eAlive} / ${FLEET_CONFIG.length} 存活`;
+        }
+
+        function createFleetBadge(cfg, isSunk, isPlayer) {
+            const badge = document.createElement('div');
+            badge.className = `p-1.5 rounded border text-center transition ${
+                isSunk 
+                    ? 'bg-red-950/60 border-red-800/70 text-red-400 line-through opacity-60' 
+                    : 'bg-slate-800/90 border-slate-700 text-slate-200'
+            }`;
+            badge.innerHTML = `
+                <i class="fa-solid ${cfg.icon} text-xs block mb-0.5 ${isSunk ? 'text-red-500' : isPlayer ? 'text-emerald-400' : 'text-cyan-400'}"></i>
+                <span class="text-[10px] font-bold block truncate">${cfg.name}(${cfg.size})</span>
+            `;
+            return badge;
+        }
+
+        // --- 12. 勝負判定與結算畫面 ---
+        function endGame(playerWon) {
+            if (gameState.phase === 'GAMEOVER') return;
+            gameState.phase = 'GAMEOVER';
+            document.getElementById('enemy-radar-sweep').classList.add('hidden');
+
+            const accuracy = gameState.playerShots > 0 
+                ? Math.round((gameState.playerHits / gameState.playerShots) * 100) 
+                : 0;
+
+            saveBattleRecord(playerWon, netState.opponentName, gameState.playerShots, gameState.playerHits, accuracy);
+            syncSessionUIDDisplays();
+
+            const modal = document.getElementById('game-over-modal');
+            const modalIcon = document.getElementById('modal-icon');
+            const modalTitle = document.getElementById('modal-title');
+            const modalMsg = document.getElementById('modal-message');
+
+            document.getElementById('modal-opponent-line').textContent = `交戰對手：${netState.opponentName}`;
+            document.getElementById('stat-shots').textContent = `${gameState.playerShots} 發`;
+            document.getElementById('stat-accuracy').textContent = `${accuracy}%`;
+            document.getElementById('btn-modal-restart').innerHTML = netState.mode === 'LAN' 
+                ? '<i class="fa-solid fa-users"></i> 返回大廳尋找下一場對戰'
+                : '<i class="fa-solid fa-rotate-right"></i> 再次展開單機對戰';
+
+            if (playerWon) {
+                updateTurnBanner('戰役勝利！敵方艦隊已全數殲滅', 'emerald');
+                addLog(`🏆 捷報！擊敗【${netState.opponentName}】，我軍獲得制海權！`, 'highlight');
+                modalIcon.className = 'w-16 h-16 rounded-full mx-auto mb-3 flex items-center justify-center text-3xl bg-emerald-950 border-2 border-emerald-400 text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.5)]';
+                modalIcon.innerHTML = '<i class="fa-solid fa-trophy"></i>';
+                modalTitle.textContent = '輝煌勝利！制海權確保';
+                modalMsg.textContent = '指揮官，您的戰術部署與精準砲擊徹底摧毀了敵方艦隊！截圖上傳時請務必包含視窗最上方的驗證碼。';
+            } else {
+                updateTurnBanner('戰役失敗！我方艦隊全軍覆沒', 'rose');
+                addLog(`💀 悲報！敗給【${netState.opponentName}】，請重整旗鼓再戰！`, 'danger');
+                modalIcon.className = 'w-16 h-16 rounded-full mx-auto mb-3 flex items-center justify-center text-3xl bg-rose-950 border-2 border-rose-500 text-rose-400 shadow-[0_0_20px_rgba(239,68,68,0.5)]';
+                modalIcon.innerHTML = '<i class="fa-solid fa-skull-crossbones"></i>';
+                modalTitle.textContent = '艦隊覆沒！戰術撤退';
+                modalMsg.textContent = '敵軍的火力突破了我方防線，所有主力艦艇皆已沉入深海。截圖上傳時請務必包含視窗最上方的驗證碼。';
+            }
+
+            setTimeout(() => { modal.classList.remove('hidden'); }, 600);
+        }
+
+        // --- 13. 輔助工具函式 ---
+        function updateTurnBanner(text, colorTheme) {
+            document.getElementById('turn-text').textContent = text;
+            const themes = {
+                amber:   'bg-amber-950/60 border-amber-500/50 text-amber-300',
+                cyan:    'bg-cyan-950/70 border-cyan-500/60 text-cyan-300',
+                rose:    'bg-rose-950/70 border-rose-500/60 text-rose-300',
+                emerald: 'bg-emerald-950/70 border-emerald-500/60 text-emerald-300'
+            };
+            document.getElementById('turn-indicator').className = `px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-bold flex items-center gap-2 shadow-inner transition-colors ${themes[colorTheme]}`;
+        }
+
+        function addLog(message, type = 'info') {
+            const entry = document.createElement('div');
+            const now = new Date();
+            const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+            const colorMap = {
+                system:    'text-slate-400',
+                info:      'text-cyan-300',
+                highlight: 'text-emerald-400 font-bold',
+                hit:       'text-amber-400 font-bold',
+                sunk:      'text-emerald-300 font-bold bg-emerald-950/50 p-1 rounded border border-emerald-800/50',
+                miss:      'text-slate-500',
+                warning:   'text-orange-400',
+                danger:    'text-rose-400 font-bold bg-rose-950/50 p-1 rounded border border-rose-800/50'
+            };
+            entry.className = `leading-relaxed ${colorMap[type] || 'text-slate-300'}`;
+            entry.innerHTML = `<span class="text-slate-600 mr-1">[${timeStr}]</span>${message}`;
+            elBattleLog.appendChild(entry);
+            elBattleLog.scrollTop = elBattleLog.scrollHeight;
+        }
+
+        // --- 14. 事件綁定 ---
+        document.getElementById('btn-connect-ws').addEventListener('click', connectToLanServer);
+        document.getElementById('input-player-name').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') connectToLanServer();
+        });
+        document.getElementById('btn-offline-ai').addEventListener('click', startOfflineAiMatch);
+
+        document.getElementById('btn-disconnect-ws').addEventListener('click', () => {
+            if (netState.ws) netState.ws.close();
+            gameState.phase = 'LOGIN';
+            switchView('LOGIN');
+        });
+
+        document.getElementById('btn-cancel-wait').addEventListener('click', () => {
+            document.getElementById('waiting-challenge-banner').classList.add('hidden');
+        });
+
+        // 挑戰回應按鈕
+        document.getElementById('btn-accept-challenge').addEventListener('click', () => {
+            document.getElementById('challenge-modal').classList.add('hidden');
+            sendWs({ type: 'CHALLENGE_RESPONSE', fromId: netState.pendingChallengerId, accepted: true });
+        });
+        document.getElementById('btn-decline-challenge').addEventListener('click', () => {
+            document.getElementById('challenge-modal').classList.add('hidden');
+            sendWs({ type: 'CHALLENGE_RESPONSE', fromId: netState.pendingChallengerId, accepted: false });
+        });
+
+        // 佈陣與對戰操作
+        document.getElementById('btn-rotate').addEventListener('click', toggleOrientation);
+        window.addEventListener('keydown', (e) => {
+            if ((e.key === 'r' || e.key === 'R') && gameState.phase === 'SETUP') toggleOrientation();
+        });
+
+        document.getElementById('btn-random').addEventListener('click', () => {
+            if (gameState.phase !== 'SETUP' || netState.myReady) return;
+            randomDeployFleet(gameState.playerBoard, gameState.playerShips);
+            gameState.selectedShipId = null;
+            sfx.playPlace();
+            updateBoardVisuals('PLAYER');
+            renderShipSelector();
+            renderFleetStatus();
+            checkAllShipsPlaced();
+            addLog('已透過戰術電腦完成隨機艦隊部署。', 'info');
+        });
+
+        document.getElementById('btn-clear').addEventListener('click', () => {
+            if (gameState.phase !== 'SETUP' || netState.myReady) return;
+            gameState.playerBoard = createEmptyBoard();
+            gameState.playerShips = {};
+            gameState.selectedShipId = 'carrier';
+            updateBoardVisuals('PLAYER');
+            renderShipSelector();
+            renderFleetStatus();
+            checkAllShipsPlaced();
+            addLog('已清除海域上的所有部署。', 'system');
+        });
+
+        document.getElementById('btn-start').addEventListener('click', confirmDeployment);
+
+        document.getElementById('btn-surrender').addEventListener('click', () => {
+            if (netState.mode === 'AI') {
+                startOfflineAiMatch();
+            } else {
+                if (confirm('確定要投降並返回區網作戰大廳嗎？')) {
+                    sendWs({ type: 'SURRENDER' });
+                    if (gameState.phase === 'PLAYING') {
+                        endGame(false);
+                    } else {
+                        returnToLobby();
+                    }
+                }
+            }
+        });
+
+        document.getElementById('btn-back-lobby').addEventListener('click', () => {
+            if (gameState.phase === 'PLAYING' || gameState.phase === 'SETUP') {
+                if (!confirm('離開目前戰局將視同投降，確定返回大廳嗎？')) return;
+                sendWs({ type: 'SURRENDER' });
+            }
+            returnToLobby();
+        });
+
+        document.getElementById('btn-modal-restart').addEventListener('click', returnToLobby);
+
+        document.getElementById('sound-toggle').addEventListener('click', () => {
+            sfx.enabled = !sfx.enabled;
+            const icon = document.getElementById('sound-icon');
+            icon.className = sfx.enabled ? 'fa-solid fa-volume-high text-cyan-400' : 'fa-solid fa-volume-xmark text-slate-500';
+        });
+
+        // 戰績表彈窗控制
+        const elRecordsModal = document.getElementById('records-modal');
+        let clearConfirmTimeout = null;
+        let isConfirmingClear = false;
+
+        function openRecordsModal() {
+            renderRecordsModal();
+            elRecordsModal.classList.remove('hidden');
+        }
+        function closeRecordsModal() {
+            elRecordsModal.classList.add('hidden');
+            resetClearButton();
+        }
+        function resetClearButton() {
+            isConfirmingClear = false;
+            clearTimeout(clearConfirmTimeout);
+            const btn = document.getElementById('btn-clear-records');
+            const text = document.getElementById('clear-records-text');
+            if (btn && text) {
+                btn.classList.remove('bg-rose-700', 'text-white');
+                text.textContent = '清除所有戰績';
+            }
+        }
+
+        document.getElementById('btn-open-records').addEventListener('click', openRecordsModal);
+        document.getElementById('btn-modal-records').addEventListener('click', () => {
+            document.getElementById('game-over-modal').classList.add('hidden');
+            openRecordsModal();
+        });
+        document.getElementById('btn-close-records').addEventListener('click', closeRecordsModal);
+        document.getElementById('btn-close-records-bottom').addEventListener('click', closeRecordsModal);
+
+        document.getElementById('btn-clear-records').addEventListener('click', () => {
+            if (!isConfirmingClear) {
+                isConfirmingClear = true;
+                const btn = document.getElementById('btn-clear-records');
+                const text = document.getElementById('clear-records-text');
+                btn.classList.add('bg-rose-700', 'text-white');
+                text.textContent = '再次點擊確認清除！';
+                clearConfirmTimeout = setTimeout(resetClearButton, 3000);
+            } else {
+                memoryRecordsFallback = [];
+                try { window.localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+                resetClearButton();
+                renderRecordsModal();
+                updateHeaderRecordBadge();
+            }
+        });
+
+        // 頁面啟動初始化
+        function boot() {
+            syncSessionUIDDisplays();
+            updateHeaderRecordBadge();
+            const defaultHost = window.location.hostname ? `${window.location.hostname}:8080` : 'localhost:8080';
+            document.getElementById('input-server-url').value = defaultHost;
+            switchView('LOGIN');
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', boot);
+        } else {
+            boot();
+        }
+    </script>
+</body>
+</html>
