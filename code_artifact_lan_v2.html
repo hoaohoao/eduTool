@@ -938,8 +938,17 @@
                 errBox.classList.remove('hidden');
                 return;
             }
+            
+
+            // 1. 自動幫學生容錯：轉半形冒號/句點、去除所有空白、去除 http:// 或 ws:// 或 wss:// 開頭
+            hostInput = hostInput
+                .replace(/：/g, ':')
+                .replace(/。/g, '.')
+                .replace(/\s+/g, '')
+                .replace(/^(wss?|https?):\/\//i, '')
+                .replace(/\/+$/, '');
+
             if (!hostInput) hostInput = 'localhost:8080';
-            hostInput = hostInput.replace(/^ws?:\/\//i, '').replace(/\/+$/, '');
 
             errBox.classList.add('hidden');
             const btn = document.getElementById('btn-connect-ws');
@@ -987,7 +996,8 @@
             } catch (e) {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-solid fa-plug"></i> 連線進入作戰大廳';
-                errText.textContent = '伺服器位址格式錯誤！';
+                //errText.textContent = '伺服器位址格式錯誤！';
+                errText.textContent = `伺服器位址格式錯誤（嘗試連線：ws://${hostInput}/）`;
                 errBox.classList.remove('hidden');
             }
         }
