@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>深淵智慧試煉 — 獨立挑戰系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-dark: #0c0a09;
+            --border-gold: #8c6d46;
+            --text-parchment: #e8dcc5;
+        }
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-parchment);
+            font-family: 'Noto Sans TC', sans-serif;
+            background-image: radial-gradient(circle at 50% 0%, #2a2018 0%, #0c0a09 80%);
+            min-height: 100vh;
+        }
+        .font-cinzel { font-family: 'Cinzel', serif; }
+        .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+        .rpg-panel {
+            background: linear-gradient(180deg, #211b17 0%, #14100e 100%);
+            border: 2px solid var(--border-gold);
+            box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.85), 0 8px 24px rgba(0, 0, 0, 0.75);
+            border-radius: 14px;
+            position: relative;
+        }
+        .rpg-panel::before {
+            content: '';
+            position: absolute;
+            top: 2px; left: 2px; right: 2px; bottom: 2px;
+            border: 1px solid rgba(212, 175, 55, 0.16);
+            border-radius: 12px;
+            pointer-events: none;
+        }
+        .rpg-btn {
+            background: linear-gradient(180deg, #382e26 0%, #221b16 100%);
+            border: 2px solid #785d3c;
+            color: #f3e6d0;
+            box-shadow: 0 3px 0 #100c09, inset 0 1px 0 rgba(255, 255, 255, 0.15);
+            transition: all 0.1s ease;
+        }
+        .rpg-btn:hover:not(:disabled) {
+            background: linear-gradient(180deg, #493b31 0%, #2b221c 100%);
+            border-color: #d4af37;
+            color: #ffffff;
+        }
+        .rpg-btn:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #100c09;
+        }
+        .rpg-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .rpg-btn-gold {
+            background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+            border-color: #fbbf24;
+            color: #fef3c7;
+        }
+        .rpg-btn-gold:hover:not(:disabled) {
+            background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+            border-color: #fde047;
+        }
+        .rpg-btn-emerald {
+            background: linear-gradient(180deg, #065f46 0%, #064e3b 100%);
+            border-color: #10b981;
+            color: #ecfdf5;
+        }
+        .rpg-btn-emerald:hover:not(:disabled) {
+            background: linear-gradient(180deg, #047857 0%, #065f46 100%);
+            border-color: #6ee7b7;
+        }
+    </style>
+</head>
+<body class="p-3 sm:p-6 flex items-center justify-center">
+
+    <div class="w-full max-w-4xl space-y-4">
+        <!-- 頂部標題列 -->
+        <header class="rpg-panel p-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-amber-950 border border-amber-500/70 flex items-center justify-center text-amber-400 text-xl shrink-0">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-black tracking-wider text-amber-400">
+                        深淵智慧試煉 <span class="font-cinzel text-xs text-amber-200/70 hidden sm:inline">QUIZ CHALLENGE</span>
+                    </h1>
+                    <p id="conn-status" class="text-xs text-stone-400 mt-0.5">
+                        <i class="fa-solid fa-spinner fa-spin mr-1"></i>正在連線至 Google Sheet 題庫...
+                    </p>
+                </div>
+            </div>
+            <button onclick="openGasModal()" class="hidden rpg-btn px-3 py-1.5 rounded-lg text-xs font-bold text-amber-300 flex items-center gap-1.5 shrink-0">
+                <i class="fa-solid fa-gear"></i> GAS 設定
+            </button>
+        </header>
+
+        <!-- 主面板 -->
+        <main class="rpg-panel p-5 sm:p-7">
+
+            <!-- 畫面 1：作答前身分輸入與科目確認 -->
+            <section id="view-setup" class="space-y-5 max-w-2xl mx-auto">
+                <div class="text-center border-b border-stone-700/70 pb-3">
+                    <h2 class="text-xl font-black text-amber-300">開始試煉前請填寫考生資料</h2>
+                    <p class="text-xs sm:text-sm text-stone-400 mt-1">按下開始後將自動產生專屬 10 碼唯一識別碼，用於成績上傳與防偽核對。</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="input-class" class="block text-sm font-bold text-amber-300 mb-1.5">
+                            <i class="fa-solid fa-school mr-1"></i>班級（必填）
+                        </label>
+                        <input id="input-class" type="text" maxlength="10" placeholder="例如：302 或 201"
+                            class="w-full bg-stone-950 border-2 border-stone-700 focus:border-amber-500 rounded-lg px-3.5 py-2.5 text-base font-bold text-stone-100 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="input-seat" class="block text-sm font-bold text-amber-300 mb-1.5">
+                            <i class="fa-solid fa-hashtag mr-1"></i>座號（必填，不用補 0）
+                        </label>
+                        <input id="input-seat" type="text" maxlength="4" placeholder="例如：5 或 12"
+                            class="w-full bg-stone-950 border-2 border-stone-700 focus:border-amber-500 rounded-lg px-3.5 py-2.5 text-base font-bold text-stone-100 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- 科目選擇（由 Google Sheet Config & Quiz 動態產生） -->
+                <div class="bg-stone-950/75 border border-stone-800 rounded-xl p-4 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-sky-300">
+                            <i class="fa-solid fa-book-open mr-1"></i>本次考科（依試算表設定）
+                        </span>
+                        <span id="question-count-hint" class="text-xs font-mono-code text-stone-400">預計抽題：10 題</span>
+                    </div>
+                    <div id="subject-checkbox-list" class="flex flex-wrap gap-2">
+                        <span class="text-xs text-stone-500">正在載入科目清單...</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between text-xs sm:text-sm text-stone-300 bg-amber-950/25 border border-amber-800/40 rounded-lg px-3.5 py-2.5">
+                    <span><i class="fa-solid fa-circle-info text-amber-400 mr-1.5"></i>答錯時會自動停留 <b>3.2 秒</b> 顯示正確答案，幫助加深記憶。</span>
+                </div>
+
+                <button id="btn-start-quiz" onclick="startQuiz()" disabled
+                    class="rpg-btn rpg-btn-gold w-full py-3.5 rounded-xl text-base sm:text-lg font-black tracking-wide flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-play"></i> 產生 10 碼唯一碼並開始作答
+                </button>
+            </section>
+
+            <!-- 畫面 2：作答進行中（題目與選項大字體排版） -->
+            <section id="view-quiz" class="hidden space-y-4">
+                <!-- 考生資訊與唯一碼列 -->
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-stone-950/90 border border-stone-800 rounded-lg px-3.5 py-2 text-xs sm:text-sm">
+                    <div class="flex items-center gap-3 font-bold text-stone-200">
+                        <span id="hud-student"><i class="fa-solid fa-user text-emerald-400 mr-1"></i>--班 --號</span>
+                        <span class="text-amber-300 font-mono-code">唯一碼：<span id="hud-unique-code">----------</span></span>
+                    </div>
+                    <span id="hud-progress" class="font-mono-code font-bold text-sky-300">第 1 / 10 題</span>
+                </div>
+
+                <div class="flex items-center justify-between text-xs sm:text-sm">
+                    <span id="hud-subject" class="px-3 py-1 rounded-full bg-sky-950 border border-sky-600/60 text-sky-300 font-bold">
+                        科目：--
+                    </span>
+                    <span id="hud-score" class="font-mono-code font-bold text-emerald-400">
+                        答對：0 題
+                    </span>
+                </div>
+
+                <!-- 進度條 -->
+                <div class="w-full h-2.5 bg-stone-950 rounded-full overflow-hidden border border-stone-800">
+                    <div id="quiz-progress-bar" class="h-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-300" style="width: 10%"></div>
+                </div>
+
+                <!-- 題目敘述（放大字體） -->
+                <div class="bg-stone-950/95 border-2 border-stone-700/80 rounded-xl p-5 sm:p-6 min-h-[140px] flex items-center">
+                    <p id="quiz-question-text" class="text-xl sm:text-2xl lg:text-[28px] font-bold text-stone-100 leading-relaxed whitespace-pre-line tracking-wide">
+                        題目載入中...
+                    </p>
+                </div>
+
+                <!-- 選項區（放大字體與點擊區） -->
+                <div id="quiz-options" class="space-y-3"></div>
+
+                <!-- 作答回饋與答錯倒數提示 -->
+                <div id="quiz-feedback" class="hidden rounded-xl p-3.5 sm:p-4 text-sm sm:text-base font-bold flex flex-col sm:flex-row items-center justify-between gap-2">
+                    <span id="quiz-feedback-text"></span>
+                    <button id="btn-next-now" onclick="proceedToNextQuestion()" class="rpg-btn px-4 py-1.5 rounded-lg text-sm font-bold shrink-0">
+                        下一題 <i class="fa-solid fa-arrow-right ml-1"></i>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 畫面 3：結算與成績上傳 -->
+            <section id="view-result" class="hidden text-center space-y-5 max-w-2xl mx-auto">
+                <div class="w-16 h-16 mx-auto rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-amber-300 text-3xl">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+                <h2 class="text-2xl font-black text-amber-300">試煉完成！</h2>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-stone-950/90 border border-stone-800 rounded-xl p-4 text-xs sm:text-sm">
+                    <div>
+                        <div class="text-stone-400 mb-1">班級座號</div>
+                        <div id="res-student" class="text-base font-black text-stone-100">--</div>
+                    </div>
+                    <div>
+                        <div class="text-stone-400 mb-1">答對 / 總題數</div>
+                        <div id="res-ratio" class="text-base font-black font-mono-code text-emerald-300">0 / 10</div>
+                    </div>
+                    <div>
+                        <div class="text-stone-400 mb-1">最終得分</div>
+                        <div id="res-score" class="text-xl font-black font-mono-code text-amber-300">0 分</div>
+                    </div>
+                    <div>
+                        <div class="text-stone-400 mb-1">唯一識別碼</div>
+                        <div id="res-code" class="text-xs sm:text-sm font-black font-mono-code text-sky-300 break-all">----------</div>
+                    </div>
+                </div>
+
+                <!-- 上傳狀態提示 -->
+                <div id="upload-status-box" class="rounded-xl p-3.5 text-sm font-bold border border-stone-700 bg-stone-950/80 text-stone-300">
+                    <i class="fa-solid fa-cloud-arrow-up mr-1"></i>準備上傳成績至 Google Sheet...
+                </div>
+
+                <div class="flex flex-wrap justify-center gap-3 pt-2">
+                    <button id="btn-retry-upload" onclick="uploadScoreToGAS()" class="hidden rpg-btn rpg-btn-emerald px-5 py-2.5 rounded-lg text-sm font-bold">
+                        <i class="fa-solid fa-rotate-right mr-1"></i> 重新上傳成績
+                    </button>
+                    <button onclick="resetToSetup()" class="rpg-btn rpg-btn-gold px-6 py-2.5 rounded-lg text-sm font-black">
+                        <i class="fa-solid fa-redo mr-1"></i> 返回首頁重新作答
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- GAS 設定與 Code.gs 彈窗 -->
+    <div id="gas-modal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+        <div class="rpg-panel w-full max-w-3xl p-5 max-h-[90vh] overflow-y-auto space-y-4">
+            <div class="flex justify-between items-center border-b border-stone-700 pb-2">
+                <h2 class="text-base font-bold text-amber-400"><i class="fa-brands fa-google-drive mr-2"></i>GAS Web App URL 與後端程式碼 (Code.gs)</h2>
+                <button onclick="closeGasModal()" class="text-stone-400 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-amber-300 mb-1">Google Apps Script Web App 網址：</label>
+                <div class="flex gap-2">
+                    <input id="gas-url-input" type="text" placeholder="https://script.google.com/macros/s/xxxxxx/exec"
+                        class="flex-grow bg-stone-950 border border-stone-700 rounded-lg px-3 py-1.5 text-xs text-stone-100 focus:border-amber-500 focus:outline-none">
+                    <button onclick="saveGasUrl()" class="rpg-btn rpg-btn-emerald px-4 py-1.5 rounded-lg text-xs font-bold shrink-0">儲存並重載題庫</button>
+                </div>
+            </div>
+
+            <div class="bg-stone-950 border border-stone-800 rounded-lg p-3">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-xs font-bold text-amber-400">Code.gs（標題自動建立、LockService 鎖定、依日期/班級/座號排序與衝突標色）</span>
+                    <button onclick="copyGasCode()" class="text-xs bg-stone-800 hover:bg-stone-700 text-amber-300 px-2.5 py-1 rounded">
+                        <i class="fa-regular fa-copy mr-1"></i>一鍵複製
+                    </button>
+                </div>
+                <pre id="gas-code-snippet" class="text-[11px] font-mono-code text-stone-300 overflow-x-auto p-2.5 bg-black/60 rounded leading-normal select-all">function getOrCreateSheet(ss, name, headers) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  }
+  // 確保第 1 列標題永遠存在且樣式正確
+  if (headers &amp;&amp; headers.length &gt; 0) {
+    var firstRow = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+    var isEmptyHeader = firstRow.every(function(cell) { return String(cell).trim() === ''; });
+    if (isEmptyHeader) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    }
+    sheet.getRange(1, 1, 1, headers.length)
+      .setBackground('#292524')
+      .setFontColor('#fde047')
+      .setFontWeight('bold')
+      .setHorizontalAlignment('center');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var action = (e &amp;&amp; e.parameter &amp;&amp; e.parameter.action) ? e.parameter.action : 'get_quiz';
+
+  if (action === 'get_quiz') {
+    var configSheet = ss.getSheetByName('Config');
+    if (!configSheet) {
+      configSheet = ss.insertSheet('Config');
+      configSheet.getRange('A1:B2').setValues([
+        ['考試科目', 'ALL'],
+        ['抽題數', 10]
+      ]);
+    }
+    var configValues = configSheet.getDataRange().getValues();
+    var allowedSubjectsRaw = 'ALL';
+    var questionLimit = 10;
+    for (var c = 0; c &lt; configValues.length; c++) {
+      var key = String(configValues[c][0] || '').trim();
+      var val = String(configValues[c][1] || '').trim();
+      if (key.indexOf('科目') !== -1 &amp;&amp; val) allowedSubjectsRaw = val;
+      if (key.indexOf('抽題') !== -1 &amp;&amp; !isNaN(Number(val)) &amp;&amp; Number(val) &gt; 0) {
+        questionLimit = Math.floor(Number(val));
+      }
+    }
+
+    var allowedSubjects = [];
+    if (allowedSubjectsRaw.toUpperCase() !== 'ALL' &amp;&amp; allowedSubjectsRaw !== '全部') {
+      allowedSubjects = allowedSubjectsRaw.split(/[,，、;；]/).map(function(s) {
+        return s.trim();
+      }).filter(Boolean);
+    }
+
+    var quizSheet = getOrCreateSheet(ss, 'Quiz', ['科目', '答案', '題目']);
+    var rows = quizSheet.getDataRange().getValues();
+    var questions = [];
+    var subjectSet = {};
+
+    for (var i = 1; i &lt; rows.length; i++) {
+      var subj = String(rows[i][0] || '').trim() || '綜合知識';
+      var ans = String(rows[i][1] || '').trim();
+      var qText = String(rows[i][2] || '').trim();
+      if (!ans || !qText) continue;
+
+      if (allowedSubjects.length &gt; 0 &amp;&amp; allowedSubjects.indexOf(subj) === -1) {
+        continue;
+      }
+      subjectSet[subj] = true;
+      questions.push({
+        subject: subj,
+        answer: ans,
+        question: qText
+      });
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'ok',
+      config: {
+        allowedSubjects: allowedSubjects,
+        questionLimit: questionLimit
+      },
+      subjects: Object.keys(subjectSet),
+      questions: questions
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Unknown action' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    var hasLock = lock.tryLock(15000);
+    if (!hasLock) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: 'busy',
+        message: '系統忙碌中，請稍候 2 秒再點擊重新上傳。'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var payload = JSON.parse(e.postData.contents);
+    if (payload.action === 'submit_score') {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var headers = ['上傳日期', '班級', '座號', '唯一碼', '科目', '答對題數', '總題數', '得分', '衝突標記'];
+      var sheet = getOrCreateSheet(ss, 'Scores', headers);
+
+      // 只記錄到日期 yyyy-MM-dd
+      var dateStr = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+      var cls = String(payload.className || '').trim();
+      // 座號去除前導 0（不補 0）
+      var rawSeat = String(payload.seatNumber || '').trim();
+      var seat = /^\d+$/.test(rawSeat) ? String(Number(rawSeat)) : rawSeat;
+      var uid = String(payload.uniqueCode || '').trim().toUpperCase();
+      var subjectsStr = String(payload.subjects || '').trim();
+      var correct = Number(payload.correctCount) || 0;
+      var total = Number(payload.totalCount) || 0;
+      var score = Number(payload.score) || 0;
+
+      // 先新增該筆紀錄，再統一依「上傳日期、班級、座號」排序並重新檢測標色
+      sheet.appendRow([dateStr, cls, seat, uid, subjectsStr, correct, total, score, '正常']);
+
+      var lastRow = sheet.getLastRow();
+      var hasConflictForCurrent = false;
+
+      if (lastRow &gt;= 2) {
+        var dataRange = sheet.getRange(2, 1, lastRow - 1, headers.length);
+        var values = dataRange.getValues();
+
+        // 依 1.上傳日期 (A) → 2.班級 (B) → 3.座號數值 (C) 排序
+        values.sort(function(a, b) {
+          var da = (a[0] instanceof Date) ? Utilities.formatDate(a[0], 'Asia/Taipei', 'yyyy-MM-dd') : String(a[0] || '').slice(0, 10);
+          var db = (b[0] instanceof Date) ? Utilities.formatDate(b[0], 'Asia/Taipei', 'yyyy-MM-dd') : String(b[0] || '').slice(0, 10);
+          if (da !== db) return da.localeCompare(db);
+
+          var ca = String(a[1] || '').trim();
+          var cb = String(b[1] || '').trim();
+          if (ca !== cb) return ca.localeCompare(cb, 'zh-Hant', { numeric: true });
+
+          var sa = Number(String(a[2] || '').trim());
+          var sb = Number(String(b[2] || '').trim());
+          if (!isNaN(sa) &amp;&amp; !isNaN(sb) &amp;&amp; sa !== sb) return sa - sb;
+          return String(a[2] || '').localeCompare(String(b[2] || ''), 'zh-Hant', { numeric: true });
+        });
+
+        // 統一將日期欄轉成 yyyy-MM-dd 純字串，並建立「唯一碼 -> 對應班級座號集合」檢查衝突
+        var uidMap = {};
+        for (var r = 0; r &lt; values.length; r++) {
+          if (values[r][0] instanceof Date) {
+            values[r][0] = Utilities.formatDate(values[r][0], 'Asia/Taipei', 'yyyy-MM-dd');
+          } else {
+            values[r][0] = String(values[r][0] || '').slice(0, 10);
+          }
+          var rowUid = String(values[r][3] || '').trim().toUpperCase();
+          var rowKey = String(values[r][1] || '').trim() + '-' + String(values[r][2] || '').trim();
+          if (!uidMap[rowUid]) uidMap[rowUid] = {};
+          uidMap[rowUid][rowKey] = true;
+        }
+
+        // 重設背景與字色，並標記有衝突的列
+        var bgMatrix = [];
+        var fontColorMatrix = [];
+        var fontWeightMatrix = [];
+
+        for (var r = 0; r &lt; values.length; r++) {
+          var rowUid = String(values[r][3] || '').trim().toUpperCase();
+          var ownerCount = Object.keys(uidMap[rowUid] || {}).length;
+          var isConflict = ownerCount &gt; 1;
+
+          if (isConflict) {
+            values[r][8] = '衝突：唯一碼相同但班級座號不同';
+            if (rowUid === uid) hasConflictForCurrent = true;
+            bgMatrix.push(Array(headers.length).fill('#fecaca'));
+            fontColorMatrix.push(Array(headers.length).fill('#991b1b'));
+            fontWeightMatrix.push(Array(headers.length).fill('bold'));
+          } else {
+            bgMatrix.push(Array(headers.length).fill('#ffffff'));
+            fontColorMatrix.push(Array(headers.length).fill('#000000'));
+            fontWeightMatrix.push(Array(headers.length).fill('normal'));
+          }
+        }
+
+        dataRange.setValues(values);
+        dataRange.setBackgrounds(bgMatrix);
+        dataRange.setFontColors(fontColorMatrix);
+        dataRange.setFontWeights(fontWeightMatrix);
+      }
+
+      return ContentService.createTextOutput(JSON.stringify({
+        status: 'ok',
+        uploadedAt: dateStr,
+        conflict: hasConflictForCurrent,
+        message: hasConflictForCurrent
+          ? '成績已記錄並排序（偵測到唯一碼與班級座號衝突，已於試算表整列標色）'
+          : '成績已成功上傳並依日期、班級、座號排序！'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Invalid action' }))
+      .setMimeType(ContentService.MimeType.JSON);
+
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'error',
+      message: String(err)
+    })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    if (lock.hasLock()) {
+      lock.releaseLock();
+    }
+  }
+}</pre>
+            </div>
+        </div>
+    </div>
+
+<script>
+const GAS_URL_KEY = 'standalone_quiz_gas_url';
+const WRONG_DELAY_MS = 3200;   // 答錯時停留 3.2 秒顯示正確答案
+const CORRECT_DELAY_MS = 1000; // 答對時停留 1.0 秒進入下一題
+
+let quizBank = [];
+let availableSubjects = [];
+let questionLimit = 10;
+
+let session = {
+    className: '',
+    seatNumber: '',
+    uniqueCode: '',
+    selectedSubjects: [],
+    questions: [],
+    currentIndex: 0,
+    correctCount: 0,
+    locked: false,
+    nextTimer: null,
+    lastResultPayload: null
+};
+
+const FALLBACK_BANK = [
+    {
+        subject: '試算表',
+        answer: 'B',
+        question: '在試算表軟體中，若要找出儲存格 B2 到 B20 中的最大值，應使用哪一個函數？ (A) =MIN B2:B20 (B) =MAX B2:B20 (C) =SUM B2:B20 (D) =AVERAGE B2:B20'
+    },
+    { subject: '自然科學', answer: '氧氣', question: '人類呼吸時，肺泡主要進行氣體交換並吸收進入血液的氣體為何？' },
+    { subject: '歷史文化', answer: '鄭成功', question: '西元 1662 年擊敗荷蘭東印度公司並收復臺灣的歷史人物是誰？' },
+    { subject: '地理知識', answer: '玉山', question: '臺灣海拔最高、同時也是東北亞第一高峰的山脈主峰為何？' },
+    { subject: '資訊科技', answer: 'HTML', question: '用來建構網頁基本結構與標籤的標準標記語言簡稱為何？' }
+];
+
+function getGasUrl() {
+    return "https://script.google.com/macros/s/AKfycbwIPZREp46ocDKBtn_LRYfDSyc9bbQdpJDQFLkTclZyXaWTDhAZ1EaU-vXb7d_9_lV_/exec";
+    //return (localStorage.getItem(GAS_URL_KEY) || '').trim();
+}
+
+function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+}
+
+function generateUniqueCode10() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 10; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+}
+
+async function loadQuizBank() {
+    const statusEl = document.getElementById('conn-status');
+    const startBtn = document.getElementById('btn-start-quiz');
+    const gasUrl = getGasUrl();
+
+    if (!gasUrl) {
+        statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber-400 mr-1"></i>尚未設定 GAS URL（目前使用示範題庫，請點右上角設定）';
+        applyLoadedBank(FALLBACK_BANK, 5);
+        startBtn.disabled = false;
+        return;
+    }
+
+    statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>正在連線至 Google Sheet 題庫...';
+    startBtn.disabled = true;
+
+    try {
+        const res = await fetch(`${gasUrl}?action=get_quiz`);
+        const data = await res.json();
+        if (data.status === 'ok' && Array.isArray(data.questions) && data.questions.length > 0) {
+            const limit = (data.config && data.config.questionLimit) ? data.config.questionLimit : 10;
+            applyLoadedBank(data.questions, limit);
+            statusEl.innerHTML = `<i class="fa-solid fa-cloud text-emerald-400 mr-1"></i>已連線 Google Sheet 題庫（共 ${data.questions.length} 題，${availableSubjects.length} 科）`;
+        } else {
+            throw new Error('題庫無資料');
+        }
+    } catch (err) {
+        console.warn('載入題庫失敗，改用示範題庫:', err);
+        statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-400 mr-1"></i>GAS 連線失敗（目前暫用示範題庫，請檢查網址與部署）';
+        applyLoadedBank(FALLBACK_BANK, 5);
+    } finally {
+        startBtn.disabled = false;
+    }
+}
+
+// 1. 替換 applyLoadedBank：將核取方塊改為純顯示標籤（不可取消勾選）
+function applyLoadedBank(questions, limit) {
+    quizBank = questions;
+    questionLimit = limit || 10;
+    availableSubjects = [...new Set(quizBank.map(q => String(q.subject || '綜合知識').trim()))];
+
+    const listEl = document.getElementById('subject-checkbox-list');
+    listEl.innerHTML = '';
+    availableSubjects.forEach(subj => {
+        const count = quizBank.filter(q => String(q.subject || '綜合知識').trim() === subj).length;
+        const badge = document.createElement('span');
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 border border-amber-500/60 text-xs sm:text-sm font-bold text-amber-200';
+        badge.innerHTML = `
+            <i class="fa-solid fa-circle-check text-emerald-400"></i>
+            <span>${escapeHtml(subj)}</span>
+            <span class="text-xs font-mono-code text-stone-400">(${count})</span>
+        `;
+        listEl.appendChild(badge);
+    });
+
+    document.getElementById('question-count-hint').textContent = `預計抽題：${Math.min(questionLimit, quizBank.length)} 題`;
+}
+
+function buildMultipleChoiceQuestion(qItem, allBank) {
+    const rawQ = String(qItem.question || '').trim();
+    const rawAns = String(qItem.answer || '').trim();
+    const subject = String(qItem.subject || '綜合知識').trim();
+
+    const optionMarkerRegex = /(?:^|\s)[\(（]([A-Da-d])[\)）]\s*|(?:^|\s)([A-Da-d])[\.．、]\s*/g;
+    const markers = [...rawQ.matchAll(optionMarkerRegex)];
+
+    if (markers.length >= 4) {
+        const lastFour = markers.slice(-4);
+        const firstIdx = lastFour[0].index;
+        const cleanQuestion = rawQ.slice(0, firstIdx).trim();
+
+        const parsedOptions = lastFour.map((m, idx) => {
+            const letter = (m[1] || m[2]).toUpperCase();
+            const contentStart = m.index + m[0].length;
+            const contentEnd = (idx + 1 < lastFour.length) ? lastFour[idx + 1].index : rawQ.length;
+            return { letter, text: rawQ.slice(contentStart, contentEnd).trim() };
+        });
+
+        const cleanAns = rawAns.replace(/^[\(（]|[\)）]$/g, '').trim();
+        const upperAns = cleanAns.toUpperCase();
+        let correctText = cleanAns;
+
+        const byLetter = parsedOptions.find(o => o.letter === upperAns);
+        if (byLetter) correctText = byLetter.text;
+        else {
+            const byText = parsedOptions.find(o => o.text === cleanAns || cleanAns.includes(o.text));
+            if (byText) correctText = byText.text;
+        }
+
+        const shuffled = parsedOptions.map(o => o.text).sort(() => Math.random() - 0.5);
+        return { subject, question: cleanQuestion, options: shuffled, correctAnswer: correctText };
+    }
+
+    const sameSubjectDistractors = allBank
+        .filter(item => item.subject === subject && String(item.answer).trim() !== rawAns)
+        .map(item => String(item.answer).trim());
+
+    const otherDistractors = allBank
+        .filter(item => String(item.answer).trim() !== rawAns)
+        .map(item => String(item.answer).trim());
+
+    const uniquePool = [...new Set([...sameSubjectDistractors.sort(() => Math.random() - 0.5), ...otherDistractors.sort(() => Math.random() - 0.5)])];
+    const distractors = uniquePool.slice(0, 3);
+
+    const genericFillers = ['以上皆非', '無法判定', '條件不足', '沒有正確答案'];
+    for (let f of genericFillers) {
+        if (distractors.length >= 3) break;
+        if (f !== rawAns && !distractors.includes(f)) distractors.push(f);
+    }
+
+    const options = [rawAns, ...distractors].sort(() => Math.random() - 0.5);
+    return { subject, question: rawQ, options, correctAnswer: rawAns };
+}
+
+// 2. 替換 startQuiz：一律使用所有設定的考科出題
+function startQuiz() {
+    const className = document.getElementById('input-class').value.trim();
+    const rawSeat = document.getElementById('input-seat').value.trim();
+    // 若為純數字則移除前導 0（不補 0）
+    const seatNumber = /^\d+$/.test(rawSeat) ? String(Number(rawSeat)) : rawSeat;
+
+    if (!className || !seatNumber) {
+        alert('請先輸入「班級」與「座號」再開始作答！');
+        return;
+    }
+
+    if (availableSubjects.length === 0 || quizBank.length === 0) {
+        alert('目前沒有可作答的題目，請重新整理頁面！');
+        return;
+    }
+
+    const totalPick = Math.min(questionLimit, quizBank.length);
+    const pickedRaw = [...quizBank].sort(() => Math.random() - 0.5).slice(0, totalPick);
+
+    session = {
+        className,
+        seatNumber,
+        uniqueCode: generateUniqueCode10(),
+        selectedSubjects: [...availableSubjects],
+        questions: pickedRaw.map(q => buildMultipleChoiceQuestion(q, quizBank)),
+        currentIndex: 0,
+        correctCount: 0,
+        locked: false,
+        nextTimer: null,
+        lastResultPayload: null
+    };
+
+    document.getElementById('hud-student').innerHTML = `<i class="fa-solid fa-user text-emerald-400 mr-1"></i>${escapeHtml(className)} 班 ${escapeHtml(seatNumber)} 號`;
+    document.getElementById('hud-unique-code').textContent = session.uniqueCode;
+
+    document.getElementById('view-setup').classList.add('hidden');
+    document.getElementById('view-result').classList.add('hidden');
+    document.getElementById('view-quiz').classList.remove('hidden');
+
+    renderQuestion();
+}
+
+function renderQuestion() {
+    const idx = session.currentIndex;
+    const total = session.questions.length;
+    const qObj = session.questions[idx];
+
+    document.getElementById('hud-progress').textContent = `第 ${idx + 1} / ${total} 題`;
+    document.getElementById('hud-subject').textContent = `科目：${qObj.subject}`;
+    document.getElementById('hud-score').textContent = `答對：${session.correctCount} 題`;
+    document.getElementById('quiz-progress-bar').style.width = `${((idx + 1) / total) * 100}%`;
+    document.getElementById('quiz-question-text').textContent = qObj.question;
+
+    document.getElementById('quiz-feedback').classList.add('hidden');
+
+    const container = document.getElementById('quiz-options');
+    container.innerHTML = '';
+    const letters = ['A', 'B', 'C', 'D'];
+
+    qObj.options.forEach((optText, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'rpg-btn w-full text-left px-5 py-4 rounded-xl text-lg sm:text-xl font-bold flex items-center gap-4';
+        btn.innerHTML = `
+            <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-stone-950 border-2 border-amber-600/70 text-amber-300 font-mono-code text-lg sm:text-xl flex items-center justify-center shrink-0">
+                ${letters[i] || i + 1}
+            </span>
+            <span class="leading-snug">${escapeHtml(optText)}</span>
+        `;
+        btn.onclick = () => submitAnswer(optText, btn);
+        container.appendChild(btn);
+    });
+}
+
+function submitAnswer(selectedText, clickedBtn) {
+    if (session.locked) return;
+    session.locked = true;
+
+    const qObj = session.questions[session.currentIndex];
+    const isCorrect = selectedText === qObj.correctAnswer;
+    const allBtns = document.querySelectorAll('#quiz-options button');
+
+    allBtns.forEach(b => {
+        b.disabled = true;
+        const txt = b.querySelector('span:last-child').textContent;
+        if (txt === qObj.correctAnswer) {
+            b.classList.add('border-emerald-400', 'bg-emerald-950/80', 'text-emerald-200', 'ring-2', 'ring-emerald-400/70');
+        }
+    });
+
+    const fbBox = document.getElementById('quiz-feedback');
+    const fbText = document.getElementById('quiz-feedback-text');
+
+    if (isCorrect) {
+        session.correctCount++;
+        fbBox.className = 'rounded-xl p-3.5 sm:p-4 text-sm sm:text-base font-bold flex flex-col sm:flex-row items-center justify-between gap-2 bg-emerald-950/80 border border-emerald-500 text-emerald-300';
+        fbText.innerHTML = '<i class="fa-solid fa-circle-check mr-1.5"></i>回答正確！';
+    } else {
+        clickedBtn.classList.add('border-rose-500', 'bg-rose-950/80', 'text-rose-200');
+        fbBox.className = 'rounded-xl p-3.5 sm:p-4 text-sm sm:text-base font-bold flex flex-col sm:flex-row items-center justify-between gap-2 bg-rose-950/85 border border-rose-500 text-rose-200';
+        fbText.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1.5"></i>答錯了！正確答案是：【${escapeHtml(qObj.correctAnswer)}】（停留 3.2 秒）`;
+    }
+
+    fbBox.classList.remove('hidden');
+    document.getElementById('hud-score').textContent = `答對：${session.correctCount} 題`;
+
+    const delay = isCorrect ? CORRECT_DELAY_MS : WRONG_DELAY_MS;
+    session.nextTimer = setTimeout(proceedToNextQuestion, delay);
+}
+
+function proceedToNextQuestion() {
+    if (session.nextTimer) {
+        clearTimeout(session.nextTimer);
+        session.nextTimer = null;
+    }
+    session.locked = false;
+    session.currentIndex++;
+
+    if (session.currentIndex < session.questions.length) {
+        renderQuestion();
+    } else {
+        finishQuiz();
+    }
+}
+
+function finishQuiz() {
+    const total = session.questions.length;
+    const correct = session.correctCount;
+    const score = Math.round((correct / total) * 100);
+
+    document.getElementById('res-student').textContent = `${session.className}班 ${session.seatNumber}號`;
+    document.getElementById('res-ratio').textContent = `${correct} / ${total}`;
+    document.getElementById('res-score').textContent = `${score} 分`;
+    document.getElementById('res-code').textContent = session.uniqueCode;
+
+    session.lastResultPayload = {
+        action: 'submit_score',
+        className: session.className,
+        seatNumber: session.seatNumber,
+        uniqueCode: session.uniqueCode,
+        subjects: session.selectedSubjects.join(','),
+        correctCount: correct,
+        totalCount: total,
+        score: score
+    };
+
+    document.getElementById('view-quiz').classList.add('hidden');
+    document.getElementById('view-result').classList.remove('hidden');
+
+    uploadScoreToGAS();
+}
+
+async function uploadScoreToGAS() {
+    const box = document.getElementById('upload-status-box');
+    const retryBtn = document.getElementById('btn-retry-upload');
+    const gasUrl = getGasUrl();
+
+    retryBtn.classList.add('hidden');
+
+    if (!gasUrl) {
+        box.className = 'rounded-xl p-3.5 text-sm font-bold border border-amber-600/60 bg-amber-950/40 text-amber-300';
+        box.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i>尚未設定 GAS 網址，成績僅顯示於本機畫面。';
+        return;
+    }
+
+    box.className = 'rounded-xl p-3.5 text-sm font-bold border border-sky-600/60 bg-sky-950/40 text-sky-300';
+    box.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>正在鎖定並上傳成績至 Google Sheet...';
+
+    try {
+        const res = await fetch(gasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(session.lastResultPayload)
+        });
+        const data = await res.json();
+
+        if (data.status === 'ok') {
+            if (data.conflict) {
+                box.className = 'rounded-xl p-3.5 text-sm font-bold border border-rose-500 bg-rose-950/60 text-rose-200';
+                box.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i>${escapeHtml(data.message)}（${data.uploadedAt}）`;
+            } else {
+                box.className = 'rounded-xl p-3.5 text-sm font-bold border border-emerald-500 bg-emerald-950/50 text-emerald-300';
+                box.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i>${escapeHtml(data.message)}（上傳日期：${data.uploadedAt}）`;
+            }
+        } else {
+            throw new Error(data.message || '上傳失敗');
+        }
+    } catch (err) {
+        box.className = 'rounded-xl p-3.5 text-sm font-bold border border-rose-500 bg-rose-950/60 text-rose-300';
+        box.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1"></i>上傳失敗：${escapeHtml(err.message)}，請點擊下方按鈕重試。`;
+        retryBtn.classList.remove('hidden');
+    }
+}
+
+function resetToSetup() {
+    if (session.nextTimer) clearTimeout(session.nextTimer);
+    document.getElementById('view-quiz').classList.add('hidden');
+    document.getElementById('view-result').classList.add('hidden');
+    document.getElementById('view-setup').classList.remove('hidden');
+}
+
+function openGasModal() {
+    document.getElementById('gas-url-input').value = getGasUrl();
+    document.getElementById('gas-modal').classList.remove('hidden');
+}
+
+function closeGasModal() {
+    document.getElementById('gas-modal').classList.add('hidden');
+}
+
+function saveGasUrl() {
+    const val = document.getElementById('gas-url-input').value.trim();
+    if (val && !val.startsWith('https://script.google.com/')) {
+        alert('請輸入有效的 Google Apps Script Web App 網址（以 https://script.google.com/ 開頭）。');
+        return;
+    }
+    localStorage.setItem(GAS_URL_KEY, val);
+    closeGasModal();
+    loadQuizBank();
+}
+
+function copyGasCode() {
+    const text = document.getElementById('gas-code-snippet').innerText;
+    navigator.clipboard.writeText(text).then(() => {
+        alert('Code.gs 已複製到剪貼簿！請貼至 Google Apps Script 並重新部署。');
+    });
+}
+
+window.onload = loadQuizBank;
+</script>
+</body>
+</html>
