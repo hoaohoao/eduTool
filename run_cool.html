@@ -47,7 +47,7 @@
         <header class="bg-sky-50 px-4 py-3 border-b-2 border-sky-100 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
                 <span class="text-2xl" aria-hidden="true">🏃‍♂️</span>
-                <h1 class="text-lg sm:text-xl font-black text-sky-900 tracking-wide">極速跑酷</h1>
+                <h1 class="text-lg sm:text-xl font-black text-sky-900 tracking-wide" onclick="go_stage();">極速跑酷</h1>
             </div>
 
             <!-- 即時數據顯示區 -->
@@ -739,6 +739,17 @@
                 }
             }
         });
+
+        let go_stage_counter = 0 ;
+        function go_stage(){
+            go_stage_counter++;
+            if (go_stage_counter >= 10)
+            {                
+                window.open('run_cool_ninjaSkill.html', '_blank', 'noopener,noreferrer');
+                go_stage_counter = 0;
+                alert("已開啟神秘關卡");
+            }
+        }
 
         // 點擊或觸控遊戲區域跳躍
         gameContainer.addEventListener('pointerdown', (e) => {

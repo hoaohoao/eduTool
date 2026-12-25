@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>霓虹極限跑酷 - 排行榜完整版</title>
+  <style>
+    :root {
+      --bg-dark: #060913;
+      --panel: rgba(15, 23, 42, 0.82);
+      --border: rgba(34, 211, 238, 0.35);
+      --cyan: #22d3ee;
+      --emerald: #10b981;
+      --violet: #a78bfa;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --text: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: radial-gradient(circle at top, #0f172a 0%, var(--bg-dark) 70%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .app-layout {
+      width: 100%;
+      max-width: 1260px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 290px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .app-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .game-wrapper {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 頂部 HUD */
+    .hud {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 16px;
+      backdrop-filter: blur(8px);
+      font-size: 14px;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .stat {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.25;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #94a3b8;
+      letter-spacing: 0.5px;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-value.amber { color: var(--amber); }
+
+    /* 技能槽 */
+    .skill-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 100px;
+    }
+
+    .skill-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #cbd5e1;
+      gap: 6px;
+    }
+
+    .pips {
+      display: flex;
+      gap: 5px;
+    }
+
+    .pip {
+      width: 18px;
+      height: 8px;
+      border-radius: 2px;
+      background: rgba(148, 163, 184, 0.2);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      transition: all 0.2s;
+    }
+
+    .pip.miracle-pip { width: 36px; }
+    .pip.bullet-active { background: var(--cyan); border-color: #a5f3fc; box-shadow: 0 0 8px rgba(34, 211, 238, 0.8); }
+    .pip.blade-active { background: var(--emerald); border-color: #a7f3d0; box-shadow: 0 0 8px rgba(16, 185, 129, 0.8); }
+    .pip.shield-active { background: var(--amber); border-color: #fde68a; box-shadow: 0 0 8px rgba(245, 158, 11, 0.8); }
+    .pip.miracle-active { background: var(--violet); border-color: #ddd6fe; box-shadow: 0 0 8px rgba(167, 139, 250, 0.9); }
+
+    .charge-bar {
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .charge-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.1s linear;
+    }
+
+    .charge-fill.cyan { background: var(--cyan); }
+    .charge-fill.emerald { background: var(--emerald); }
+    .charge-fill.amber { background: var(--amber); }
+    .charge-fill.violet { background: var(--violet); }
+
+    /* 畫布容器 */
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 25px rgba(34, 211, 238, 0.12);
+      background: #050814;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 7;
+      cursor: pointer;
+    }
+
+    /* 疊加介面 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(6, 9, 19, 0.76);
+      backdrop-filter: blur(4px);
+      text-align: center;
+      padding: 20px;
+      transition: opacity 0.2s ease;
+      z-index: 10;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay h1 {
+      font-size: 32px;
+      letter-spacing: 2px;
+      color: #fff;
+      text-shadow: 0 0 18px rgba(34, 211, 238, 0.7);
+    }
+
+    .overlay p {
+      color: #cbd5e1;
+      font-size: 14px;
+      max-width: 520px;
+      line-height: 1.7;
+    }
+
+    .name-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+      max-width: 300px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .name-form input {
+      user-select: text;
+      -webkit-user-select: text;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 15px;
+      outline: none;
+    }
+
+    .name-form input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4, #2563eb);
+      color: #fff;
+      border: none;
+      padding: 11px 28px;
+      font-size: 15px;
+      font-weight: 700;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.45);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 28px rgba(34, 211, 238, 0.75);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* 底部操作列 */
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .action-buttons {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-skill {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.85);
+      color: #e2e8f0;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-skill:hover:not(:disabled) { border-color: var(--cyan); background: rgba(34, 211, 238, 0.15); }
+    .btn-skill.blade:hover:not(:disabled) { border-color: var(--emerald); background: rgba(16, 185, 129, 0.15); }
+    .btn-skill.shield:hover:not(:disabled) { border-color: var(--amber); background: rgba(245, 158, 11, 0.15); }
+    .btn-skill.miracle:hover:not(:disabled) { border-color: var(--violet); background: rgba(167, 139, 250, 0.18); }
+    .btn-skill:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    /* 排行榜面板 */
+    .leaderboard-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 540px;
+    }
+
+    .lb-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      padding-bottom: 8px;
+    }
+
+    .lb-header h2 {
+      font-size: 15px;
+      color: var(--cyan);
+      letter-spacing: 0.5px;
+    }
+
+    .lb-status {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .lb-table-wrap {
+      overflow-y: auto;
+      max-height: 460px;
+    }
+
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .lb-table th {
+      text-align: left;
+      color: #94a3b8;
+      font-weight: 600;
+      padding: 6px 4px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      position: sticky;
+      top: 0;
+      background: rgba(15, 23, 42, 0.95);
+    }
+
+    .lb-table td {
+      padding: 6px 4px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lb-rank { width: 28px; color: #cbd5e1; font-weight: 700; }
+    .lb-rank.top1 { color: #fbbf24; }
+    .lb-rank.top2 { color: #cbd5e1; }
+    .lb-rank.top3 { color: #d97706; }
+    .lb-name { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lb-score { text-align: right; color: var(--cyan); font-weight: 700; }
+    .lb-date { text-align: right; color: #64748b; font-size: 11px; }
+    .lb-empty { text-align: center; color: #64748b; padding: 24px 0; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- 左側遊戲區 -->
+    <div class="game-wrapper">
+      <!-- 頂部狀態列 -->
+      <div class="hud">
+        <div class="hud-group">
+          <div class="stat">
+            <span class="stat-label">存活秒數</span>
+            <span class="stat-value" id="uiTime">0.0s</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">最高紀錄</span>
+            <span class="stat-value amber" id="uiBest">0.0s</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">速度倍率</span>
+            <span class="stat-value" id="uiSpeed">1.00x</span>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <!-- 子彈時間 [A] -->
+          <div class="skill-box">
+            <div class="skill-header">
+              <span>子彈 [A]</span>
+              <span id="uiBulletText">0/3</span>
+            </div>
+            <div class="pips" id="uiBulletPips">
+              <div class="pip"></div>
+              <div class="pip"></div>
+              <div class="pip"></div>
+            </div>
+            <div class="charge-bar"><div class="charge-fill cyan" id="uiBulletBar"></div></div>
+          </div>
+
+          <!-- 刀氣 [S] -->
+          <div class="skill-box">
+            <div class="skill-header">
+              <span>刀氣 [S]</span>
+              <span id="uiBladeText">0/3</span>
+            </div>
+            <div class="pips" id="uiBladePips">
+              <div class="pip"></div>
+              <div class="pip"></div>
+              <div class="pip"></div>
+            </div>
+            <div class="charge-bar"><div class="charge-fill emerald" id="uiBladeBar"></div></div>
+          </div>
+
+          <!-- 護盾 [D] -->
+          <div class="skill-box">
+            <div class="skill-header">
+              <span>護盾 [D]</span>
+              <span id="uiShieldText">0/3</span>
+            </div>
+            <div class="pips" id="uiShieldPips">
+              <div class="pip"></div>
+              <div class="pip"></div>
+              <div class="pip"></div>
+            </div>
+            <div class="charge-bar"><div class="charge-fill amber" id="uiShieldBar"></div></div>
+          </div>
+
+          <!-- 神跡 [F] -->
+          <div class="skill-box">
+            <div class="skill-header">
+              <span>神跡 [F]</span>
+              <span id="uiMiracleText">0/1</span>
+            </div>
+            <div class="pips" id="uiMiraclePips">
+              <div class="pip miracle-pip"></div>
+            </div>
+            <div class="charge-bar"><div class="charge-fill violet" id="uiMiracleBar"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 遊戲畫布 -->
+      <div class="canvas-container">
+        <canvas id="gameCanvas" width="960" height="420"></canvas>
+
+        <!-- 開始畫面 -->
+        <div class="overlay" id="startOverlay">
+          <h1>霓虹極限跑酷</h1>
+          <p>
+            按 <b>空白鍵 / ↑ / 點擊畫面</b> 跳躍，速度無上限！<br />
+            <b>[A]</b> 子彈時間（每 20s）：3 秒 0.3x 慢動作<br />
+            <b>[S]</b> 刀氣斬（每 30s）：摧毀障礙並清場 5 秒<br />
+            <b>[D]</b> 護盾（每 50s）：無敵 10 秒並撞碎障礙<br />
+            <b>[F]</b> 神跡（每 120s）：速度等級 -2<br />
+            <span style="color:#fbbf24;">存活超過 100 秒且進入前 20 名即可登榜！</span>
+          </p>
+          <button class="btn-primary" id="startBtn">開始奔跑</button>
+        </div>
+
+        <!-- 上榜輸入名字畫面 -->
+        <div class="overlay hidden" id="recordOverlay">
+          <h1 style="color:#fbbf24; text-shadow:0 0 18px rgba(251,191,36,0.7);">恭喜進入前 20 名！</h1>
+          <p id="recordScoreText">存活秒數：0.0 秒</p>
+          <form class="name-form" id="recordForm">
+            <input type="text" id="playerNameInput" maxlength="20" placeholder="請輸入你的名字（最多 20 字）" required />
+            <button type="submit" class="btn-primary" id="submitRecordBtn">送出紀錄</button>
+            <button type="button" class="btn-skill" id="skipRecordBtn">跳過</button>
+          </form>
+        </div>
+
+        <!-- 結束畫面 -->
+        <div class="overlay hidden" id="gameOverOverlay">
+          <h1 style="color:#f43f5e; text-shadow:0 0 18px rgba(244,63,94,0.7);">遊戲結束</h1>
+          <p id="finalStats">本次存活：0.0 秒｜最高紀錄：0.0 秒</p>
+          <button class="btn-primary" id="restartBtn">再玩一次</button>
+        </div>
+      </div>
+
+      <!-- 底部按鈕 -->
+      <div class="controls">
+        <div>操作：空白鍵 / ↑ 跳躍｜A 子彈｜S 刀氣｜D 護盾｜F 神跡</div>
+        <div class="action-buttons">
+          <button class="btn-skill" id="btnBullet" disabled>子彈 [A]</button>
+          <button class="btn-skill blade" id="btnBlade" disabled>刀氣 [S]</button>
+          <button class="btn-skill shield" id="btnShield" disabled>護盾 [D]</button>
+          <button class="btn-skill miracle" id="btnMiracle" disabled>神跡 [F]</button>
+          <button class="btn-skill" id="btnMute">音效：開</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側排行榜 -->
+    <aside class="leaderboard-panel">
+      <div class="lb-header">
+        <h2>🏆 排行榜 Top 20</h2>
+        <span class="lb-status" id="lbStatus">讀取中...</span>
+      </div>
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>名字</th>
+              <th style="text-align:right;">秒數</th>
+              <th style="text-align:right;">日期</th>
+            </tr>
+          </thead>
+          <tbody id="lbBody">
+            <tr><td colspan="4" class="lb-empty">目前尚無紀錄</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      // ✅ 請將下方網址替換為你部署的 GAS 網頁應用程式網址（結尾為 /exec）
+      const GAS_URL = 'https://script.google.com/macros/s/AKfycbz7I29wiQjQ0OSNIMiJR3GxkbV31So4y0tONuPjr-P8t8ZYrBL3EyJRCPhllG2yO7HRBw/exec';
+      const MIN_QUALIFY_TIME = 100; // 超過 100 秒才有資格上榜
+      const MAX_RANK_COUNT = 20;
+      const LOCAL_LB_KEY = 'neon_runner_leaderboard_local_v1';
+
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // DOM 元素
+      const uiTime = document.getElementById('uiTime');
+      const uiBest = document.getElementById('uiBest');
+      const uiSpeed = document.getElementById('uiSpeed');
+
+      const uiBulletText = document.getElementById('uiBulletText');
+      const uiBulletPips = document.getElementById('uiBulletPips').children;
+      const uiBulletBar = document.getElementById('uiBulletBar');
+
+      const uiBladeText = document.getElementById('uiBladeText');
+      const uiBladePips = document.getElementById('uiBladePips').children;
+      const uiBladeBar = document.getElementById('uiBladeBar');
+
+      const uiShieldText = document.getElementById('uiShieldText');
+      const uiShieldPips = document.getElementById('uiShieldPips').children;
+      const uiShieldBar = document.getElementById('uiShieldBar');
+
+      const uiMiracleText = document.getElementById('uiMiracleText');
+      const uiMiraclePips = document.getElementById('uiMiraclePips').children;
+      const uiMiracleBar = document.getElementById('uiMiracleBar');
+
+      const btnBullet = document.getElementById('btnBullet');
+      const btnBlade = document.getElementById('btnBlade');
+      const btnShield = document.getElementById('btnShield');
+      const btnMiracle = document.getElementById('btnMiracle');
+      const btnMute = document.getElementById('btnMute');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+      const recordOverlay = document.getElementById('recordOverlay');
+      const recordForm = document.getElementById('recordForm');
+      const recordScoreText = document.getElementById('recordScoreText');
+      const playerNameInput = document.getElementById('playerNameInput');
+      const submitRecordBtn = document.getElementById('submitRecordBtn');
+      const skipRecordBtn = document.getElementById('skipRecordBtn');
+
+      const finalStats = document.getElementById('finalStats');
+      const startBtn = document.getElementById('startBtn');
+      const restartBtn = document.getElementById('restartBtn');
+
+      const lbBody = document.getElementById('lbBody');
+      const lbStatus = document.getElementById('lbStatus');
+
+      // 排行榜資料
+      let leaderboard = [];
+
+      function getTodayString() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function renderLeaderboard(list) {
+        leaderboard = Array.isArray(list) ? list : [];
+        if (leaderboard.length === 0) {
+          lbBody.innerHTML = '<tr><td colspan="4" class="lb-empty">目前尚無紀錄（>100s）</td></tr>';
+          return;
+        }
+        lbBody.innerHTML = leaderboard
+          .slice(0, MAX_RANK_COUNT)
+          .map((item, idx) => {
+            const rankClass = idx === 0 ? 'top1' : idx === 1 ? 'top2' : idx === 2 ? 'top3' : '';
+            const safeName = String(item.name || '').replace(/[<>&"']/g, (c) => ({
+              '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+            return `
+              <tr>
+                <td class="lb-rank ${rankClass}">${idx + 1}</td>
+                <td class="lb-name" title="${safeName}">${safeName}</td>
+                <td class="lb-score">${Number(item.score).toFixed(1)}s</td>
+                <td class="lb-date">${item.date || ''}</td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      async function fetchLeaderboard() {
+        if (!GAS_URL) {
+          lbStatus.textContent = '本機測試模式';
+          const local = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
+          renderLeaderboard(local);
+          return;
+        }
+        lbStatus.textContent = '同步中...';
+        try {
+          const res = await fetch(GAS_URL);
+          const json = await res.json();
+          if (json && json.ok && Array.isArray(json.data)) {
+            renderLeaderboard(json.data);
+            lbStatus.textContent = '雲端已同步';
+          } else {
+            throw new Error('bad response');
+          }
+        } catch (err) {
+          lbStatus.textContent = '讀取失敗';
+          const local = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
+          renderLeaderboard(local);
+        }
+      }
+
+      function qualifiesForLeaderboard(score) {
+        if (score <= MIN_QUALIFY_TIME) return false;
+        if (leaderboard.length < MAX_RANK_COUNT) return true;
+        const lowest = Number(leaderboard[leaderboard.length - 1].score || 0);
+        return score > lowest;
+      }
+
+      async function saveRecord(name, score) {
+        const entry = {
+          name: name.trim().slice(0, 20),
+          score: Number(score.toFixed(1)),
+          date: getTodayString()
+        };
+
+        if (!GAS_URL) {
+          const updated = [...leaderboard, entry]
+            .sort((a, b) => b.score - a.score)
+            .slice(0, MAX_RANK_COUNT);
+          localStorage.setItem(LOCAL_LB_KEY, JSON.stringify(updated));
+          renderLeaderboard(updated);
+          lbStatus.textContent = '本機已儲存';
+          return true;
+        }
+
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(entry)
+        });
+        const json = await res.json();
+        if (json && json.ok && Array.isArray(json.data)) {
+          renderLeaderboard(json.data);
+          lbStatus.textContent = '已寫入雲端';
+          return true;
+        }
+        throw new Error('save failed');
+      }
+
+      // 畫布常數
+      const W = canvas.width;
+      const H = canvas.height;
+      const GROUND_Y = 345;
+      const BASE_SPEED = 390;
+      const GRAVITY = 2100;
+      const JUMP_VEL = -760;
+
+      // 音效系統 (Web Audio API)
+      let audioCtx = null;
+      let isMuted = false;
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.08) {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      // 效果倒數警示音效（最後 3 秒提示）
+      function playWarningBeep(baseFreq, isFinalSecond) {
+        if (isFinalSecond) {
+          playTone(baseFreq * 1.35, baseFreq * 1.1, 0.14, 'square', 0.09);
+        } else {
+          playTone(baseFreq, baseFreq * 0.9, 0.09, 'triangle', 0.075);
+        }
+      }
+
+      // 遊戲狀態
+      const STORAGE_KEY = 'neon_runner_best_time_v4';
+      let bestTime = parseFloat(localStorage.getItem(STORAGE_KEY) || '0') || 0;
+      uiBest.textContent = bestTime.toFixed(1) + 's';
+
+      let gameState = 'idle'; // idle | playing | gameover | naming
+      let survivalTime = 0;
+      let speedMult = 1.0;
+      let lastSpeedMilestone = 1.0;
+      let bgOffset = 0;
+      let lastTimestamp = 0;
+
+      // 技能系統
+      let bullets = 0, bulletCharge = 0, bulletTimeLeft = 0;
+      let blades = 0, bladeCharge = 0, clearTimeLeft = 0;
+      let shields = 0, shieldCharge = 0, shieldTimeLeft = 0;
+      let miracles = 0, miracleCharge = 0;
+
+      // 記錄上次觸發警告音效的秒數，避免同一秒重複響起
+      let lastWarnSec = { bullet: 0, clear: 0, shield: 0 };
+
+      // 提示橫幅
+      let bannerText = '', bannerColor = '#22d3ee', bannerTimer = 0;
+
+      // 主角物件
+      const player = {
+        x: 110,
+        y: GROUND_Y - 48,
+        w: 36,
+        h: 48,
+        vy: 0,
+        onGround: true,
+        runFrame: 0,
+        trails: []
+      };
+
+      let obstacles = [];
+      let swordWaves = [];
+      let particles = [];
+      let spawnTimer = 1.2;
+
+      const stars = Array.from({ length: 48 }, () => ({
+        x: Math.random() * W,
+        y: Math.random() * (GROUND_Y - 60),
+        r: Math.random() * 1.8 + 0.5,
+        a: Math.random() * 0.6 + 0.25
+      }));
+
+      function showBanner(text, color = '#22d3ee', duration = 1.6) {
+        bannerText = text;
+        bannerColor = color;
+        bannerTimer = duration;
+      }
+
+      function spawnParticles(x, y, color, count = 14, speed = 260) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const spd = Math.random() * speed + 40;
+          particles.push({
+            x, y,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd - 60,
+            size: Math.random() * 4 + 2,
+            color,
+            life: Math.random() * 0.45 + 0.25,
+            maxLife: 0.7
+          });
+        }
+      }
+
+      function resetGame() {
+        ensureAudio();
+        gameState = 'playing';
+        survivalTime = 0;
+        speedMult = 1.0;
+        lastSpeedMilestone = 1.0;
+        bgOffset = 0;
+
+        bullets = 0; bulletCharge = 0; bulletTimeLeft = 0;
+        blades = 0; bladeCharge = 0; clearTimeLeft = 0;
+        shields = 0; shieldCharge = 0; shieldTimeLeft = 0;
+        miracles = 0; miracleCharge = 0;
+        lastWarnSec = { bullet: 0, clear: 0, shield: 0 };
+
+        player.y = GROUND_Y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+        player.runFrame = 0;
+        player.trails = [];
+
+        obstacles = [];
+        swordWaves = [];
+        particles = [];
+        spawnTimer = 1.1;
+        bannerTimer = 0;
+
+        startOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+        recordOverlay.classList.add('hidden');
+        updateHUD();
+        lastTimestamp = performance.now();
+      }
+
+      function jump() {
+        if (gameState !== 'playing') return;
+        ensureAudio();
+        if (player.onGround) {
+          player.vy = JUMP_VEL;
+          player.onGround = false;
+          playTone(260, 560, 0.14, 'triangle', 0.1);
+          spawnParticles(player.x + player.w / 2, GROUND_Y, '#22d3ee', 6, 120);
+        }
+      }
+
+      function activateBulletTime() {
+        if (gameState !== 'playing' || bullets <= 0 || bulletTimeLeft > 0) return;
+        ensureAudio();
+        bullets--;
+        bulletTimeLeft = 3.0;
+        lastWarnSec.bullet = 4;
+        playTone(620, 140, 0.35, 'sawtooth', 0.08);
+        showBanner('子彈時間 3.0s', '#22d3ee', 1.4);
+        updateHUD();
+      }
+
+      function activateBladeWave() {
+        if (gameState !== 'playing' || blades <= 0) return;
+        ensureAudio();
+        blades--;
+        clearTimeLeft = 5.0;
+        lastWarnSec.clear = 4;
+        swordWaves.push({ x: player.x + player.w, y: GROUND_Y - 120, w: 44, h: 120, speed: 920 });
+        playTone(880, 220, 0.28, 'sawtooth', 0.11);
+        showBanner('刀氣斬！清場 5.0s', '#10b981', 1.6);
+        updateHUD();
+      }
+
+      function activateShield() {
+        if (gameState !== 'playing' || shields <= 0 || shieldTimeLeft > 0) return;
+        ensureAudio();
+        shields--;
+        shieldTimeLeft = 10.0;
+        lastWarnSec.shield = 4;
+        playTone(340, 680, 0.3, 'triangle', 0.1);
+        showBanner('無敵護盾 10.0s', '#f59e0b', 1.5);
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#f59e0b', 18, 220);
+        updateHUD();
+      }
+
+      function activateMiracle() {
+        if (gameState !== 'playing' || miracles <= 0) return;
+        ensureAudio();
+        miracles--;
+        speedMult = Math.max(1.0, speedMult - 2.0);
+        lastSpeedMilestone = Math.floor(speedMult * 2) / 2;
+        playTone(760, 180, 0.5, 'sine', 0.12);
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#a78bfa', 32, 340);
+        showBanner(`神跡降臨！速度 -2 → ${speedMult.toFixed(2)}x`, '#a78bfa', 2.0);
+        updateHUD();
+      }
+
+      function spawnObstacle() {
+        const types = ['box', 'tall', 'double'];
+        const type = types[Math.floor(Math.random() * types.length)];
+        let w = 32, h = 46;
+        if (type === 'tall') { w = 28; h = 66; }
+        else if (type === 'double') { w = 56; h = 40; }
+        obstacles.push({ x: W + 24, y: GROUND_Y - h, w, h, type });
+      }
+
+      function updateHUD() {
+        uiTime.textContent = survivalTime.toFixed(1) + 's';
+        uiBest.textContent = bestTime.toFixed(1) + 's';
+        uiSpeed.textContent = speedMult.toFixed(2) + 'x';
+
+        uiBulletText.textContent = bullets >= 3 ? '已滿' : `${bullets}/3`;
+        for (let i = 0; i < 3; i++) uiBulletPips[i].classList.toggle('bullet-active', i < bullets);
+        uiBulletBar.style.width = bullets >= 3 ? '100%' : `${(bulletCharge / 20) * 100}%`;
+        btnBullet.disabled = gameState !== 'playing' || bullets <= 0 || bulletTimeLeft > 0;
+
+        uiBladeText.textContent = blades >= 3 ? '已滿' : `${blades}/3`;
+        for (let i = 0; i < 3; i++) uiBladePips[i].classList.toggle('blade-active', i < blades);
+        uiBladeBar.style.width = blades >= 3 ? '100%' : `${(bladeCharge / 30) * 100}%`;
+        btnBlade.disabled = gameState !== 'playing' || blades <= 0;
+
+        uiShieldText.textContent = shields >= 3 ? '已滿' : `${shields}/3`;
+        for (let i = 0; i < 3; i++) uiShieldPips[i].classList.toggle('shield-active', i < shields);
+        uiShieldBar.style.width = shields >= 3 ? '100%' : `${(shieldCharge / 50) * 100}%`;
+        btnShield.disabled = gameState !== 'playing' || shields <= 0 || shieldTimeLeft > 0;
+
+        uiMiracleText.textContent = miracles >= 1 ? '已滿' : `${miracles}/1`;
+        uiMiraclePips[0].classList.toggle('miracle-active', miracles >= 1);
+        uiMiracleBar.style.width = miracles >= 1 ? '100%' : `${(miracleCharge / 120) * 100}%`;
+        btnMiracle.disabled = gameState !== 'playing' || miracles <= 0;
+      }
+
+      function showGameOverScreen() {
+        gameState = 'gameover';
+        finalStats.textContent = `本次存活：${survivalTime.toFixed(1)} 秒｜最高紀錄：${bestTime.toFixed(1)} 秒`;
+        recordOverlay.classList.add('hidden');
+        gameOverOverlay.classList.remove('hidden');
+        updateHUD();
+      }
+
+      function triggerGameOver() {
+        playTone(220, 60, 0.45, 'sawtooth', 0.14);
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#f43f5e', 24, 320);
+
+        if (survivalTime > bestTime) {
+          bestTime = survivalTime;
+          localStorage.setItem(STORAGE_KEY, bestTime.toFixed(1));
+        }
+
+        if (qualifiesForLeaderboard(survivalTime)) {
+          gameState = 'naming';
+          recordScoreText.textContent = `存活秒數：${survivalTime.toFixed(1)} 秒`;
+          playerNameInput.value = '';
+          recordOverlay.classList.remove('hidden');
+          setTimeout(() => playerNameInput.focus(), 50);
+          updateHUD();
+        } else {
+          showGameOverScreen();
+        }
+      }
+
+      function handleEffectWarning(timeLeft, key, baseFreq) {
+        if (timeLeft <= 0) {
+          lastWarnSec[key] = 0;
+          return;
+        }
+        const secCeil = Math.ceil(timeLeft);
+        if (secCeil <= 3 && secCeil >= 1 && secCeil < lastWarnSec[key]) {
+          lastWarnSec[key] = secCeil;
+          playWarningBeep(baseFreq, secCeil === 1);
+        }
+      }
+
+      function update(rawDt) {
+        if (gameState !== 'playing') return;
+
+        const timeScale = bulletTimeLeft > 0 ? 0.3 : 1.0;
+        const dt = rawDt * timeScale;
+
+        survivalTime += rawDt;
+
+        speedMult += rawDt * 0.025;
+        if (speedMult - lastSpeedMilestone >= 0.5) {
+          lastSpeedMilestone = Math.floor(speedMult * 2) / 2;
+          playTone(440, 660, 0.18, 'sine', 0.08);
+          showBanner(`加速！ ${speedMult.toFixed(2)}x`, '#f59e0b', 1.3);
+        }
+
+        // 子彈時間倒數與警示音效
+        if (bulletTimeLeft > 0) {
+          bulletTimeLeft = Math.max(0, bulletTimeLeft - rawDt);
+          handleEffectWarning(bulletTimeLeft, 'bullet', 780);
+        }
+        if (bullets < 3) {
+          bulletCharge += rawDt;
+          if (bulletCharge >= 20) {
+            bulletCharge -= 20;
+            bullets++;
+            playTone(520, 780, 0.15, 'triangle', 0.07);
+            showBanner('獲得 1 顆子彈 [A]', '#22d3ee', 1.2);
+          }
+        }
+
+        // 刀氣充能與清場倒數警示音效
+        if (blades < 3) {
+          bladeCharge += rawDt;
+          if (bladeCharge >= 30) {
+            bladeCharge -= 30;
+            blades++;
+            playTone(480, 920, 0.18, 'triangle', 0.07);
+            showBanner('獲得 1 把刀氣 [S]', '#10b981', 1.2);
+          }
+        }
+        if (clearTimeLeft > 0) {
+          clearTimeLeft = Math.max(0, clearTimeLeft - rawDt);
+          handleEffectWarning(clearTimeLeft, 'clear', 660);
+        }
+
+        // 護盾充能與倒數警示音效
+        if (shieldTimeLeft > 0) {
+          shieldTimeLeft = Math.max(0, shieldTimeLeft - rawDt);
+          handleEffectWarning(shieldTimeLeft, 'shield', 560);
+        }
+        if (shields < 3) {
+          shieldCharge += rawDt;
+          if (shieldCharge >= 50) {
+            shieldCharge -= 50;
+            shields++;
+            playTone(420, 720, 0.2, 'triangle', 0.07);
+            showBanner('獲得 1 個護盾 [D]', '#f59e0b', 1.3);
+          }
+        }
+
+        if (miracles < 1) {
+          miracleCharge += rawDt;
+          if (miracleCharge >= 120) {
+            miracleCharge = 0;
+            miracles = 1;
+            playTone(580, 1080, 0.28, 'sine', 0.09);
+            showBanner('神跡就緒 [F]', '#a78bfa', 1.8);
+          }
+        }
+
+        if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - rawDt);
+
+        const worldSpeed = BASE_SPEED * speedMult;
+        bgOffset += worldSpeed * dt;
+
+        // 主角物理（使用 dt 同步子彈時間）
+        player.vy += GRAVITY * dt;
+        player.y += player.vy * dt;
+
+        if (player.y >= GROUND_Y - player.h) {
+          player.y = GROUND_Y - player.h;
+          player.vy = 0;
+          player.onGround = true;
+        }
+        player.runFrame += dt * (10 + speedMult * 2.5);
+
+        if (bulletTimeLeft > 0) {
+          player.trails.push({ x: player.x, y: player.y, alpha: 0.45 });
+          if (player.trails.length > 8) player.trails.shift();
+        }
+        for (let i = player.trails.length - 1; i >= 0; i--) {
+          player.trails[i].alpha -= rawDt * 1.4;
+          if (player.trails[i].alpha <= 0) player.trails.splice(i, 1);
+        }
+
+        if (clearTimeLeft <= 0) {
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnObstacle();
+            const minGap = Math.max(0.65, 1.35 / Math.sqrt(speedMult));
+            const maxGap = Math.max(1.05, 2.2 / Math.sqrt(speedMult));
+            spawnTimer = minGap + Math.random() * (maxGap - minGap);
+          }
+        }
+
+        for (let i = swordWaves.length - 1; i >= 0; i--) {
+          const wave = swordWaves[i];
+          wave.x += wave.speed * rawDt;
+          for (let j = obstacles.length - 1; j >= 0; j--) {
+            const obs = obstacles[j];
+            if (
+              wave.x < obs.x + obs.w && wave.x + wave.w > obs.x &&
+              wave.y < obs.y + obs.h && wave.y + wave.h > obs.y
+            ) {
+              spawnParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#10b981', 16, 300);
+              playTone(300, 110, 0.12, 'square', 0.06);
+              obstacles.splice(j, 1);
+            }
+          }
+          if (wave.x > W + 80) swordWaves.splice(i, 1);
+        }
+
+        const pad = 5;
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const obs = obstacles[i];
+          obs.x -= worldSpeed * dt;
+
+          if (
+            player.x + pad < obs.x + obs.w - pad &&
+            player.x + player.w - pad > obs.x + pad &&
+            player.y + pad < obs.y + obs.h - pad &&
+            player.y + player.h - pad > obs.y + pad
+          ) {
+            if (shieldTimeLeft > 0) {
+              spawnParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#f59e0b', 18, 320);
+              playTone(500, 160, 0.14, 'square', 0.08);
+              obstacles.splice(i, 1);
+              continue;
+            } else {
+              triggerGameOver();
+              return;
+            }
+          }
+
+          if (obs.x + obs.w < -40) obstacles.splice(i, 1);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * rawDt;
+          p.y += p.vy * rawDt;
+          p.vy += 650 * rawDt;
+          p.life -= rawDt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        updateHUD();
+      }
+
+      function drawBackground() {
+        const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+        sky.addColorStop(0, '#040712');
+        sky.addColorStop(1, '#0c1a36');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, GROUND_Y);
+
+        stars.forEach((s) => {
+          const sx = ((s.x - bgOffset * 0.04) % W + W) % W;
+          ctx.fillStyle = `rgba(226, 232, 240, ${s.a})`;
+          ctx.beginPath();
+          ctx.arc(sx, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.fillStyle = '#0f2140';
+        const mWidth = 240;
+        const mOffset = (bgOffset * 0.15) % mWidth;
+        for (let x = -mWidth; x <= W + mWidth; x += mWidth) {
+          const drawX = x - mOffset;
+          ctx.beginPath();
+          ctx.moveTo(drawX, GROUND_Y);
+          ctx.lineTo(drawX + mWidth * 0.5, GROUND_Y - 125);
+          ctx.lineTo(drawX + mWidth, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.fillStyle = '#142b4d';
+        const bWidth = 120;
+        const bOffset = (bgOffset * 0.35) % bWidth;
+        for (let x = -bWidth; x <= W + bWidth; x += bWidth) {
+          const drawX = x - bOffset;
+          ctx.fillRect(drawX + 10, GROUND_Y - 72, 42, 72);
+          ctx.fillRect(drawX + 60, GROUND_Y - 98, 48, 98);
+        }
+      }
+
+      function drawGround() {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+        ctx.save();
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = '#22d3ee';
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillRect(0, GROUND_Y, W, 3);
+        ctx.restore();
+
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.2)';
+        ctx.lineWidth = 1.5;
+        const gridStep = 64;
+        const gOffset = bgOffset % gridStep;
+        for (let x = -gridStep; x <= W + gridStep; x += gridStep) {
+          const drawX = x - gOffset;
+          ctx.beginPath();
+          ctx.moveTo(drawX, GROUND_Y + 3);
+          ctx.lineTo(drawX - 24, H);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y + 26);
+        ctx.lineTo(W, GROUND_Y + 26);
+        ctx.stroke();
+      }
+
+      function drawPlayer() {
+        player.trails.forEach((t) => {
+          ctx.fillStyle = `rgba(34, 211, 238, ${t.alpha})`;
+          ctx.fillRect(t.x, t.y, player.w, player.h);
+        });
+
+        const bob = player.onGround ? Math.sin(player.runFrame) * 3 : 0;
+        const px = player.x;
+        const py = player.y + bob;
+
+        ctx.save();
+        ctx.shadowBlur = 14;
+        ctx.shadowColor = '#22d3ee';
+
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(px + 6, py + 12, 24, 24);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(px + 9, py, 18, 16);
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(px + 18, py + 5, 10, 5);
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#38bdf8';
+        const legSwing = player.onGround ? Math.sin(player.runFrame) * 7 : 4;
+        ctx.fillRect(px + 8 + legSwing, py + 36, 7, 12);
+        ctx.fillRect(px + 21 - legSwing, py + 36, 7, 12);
+
+        if (shieldTimeLeft > 0) {
+          ctx.strokeStyle = '#fbbf24';
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+          ctx.lineWidth = 3;
+          ctx.shadowBlur = 18;
+          ctx.shadowColor = '#f59e0b';
+          ctx.beginPath();
+          ctx.arc(px + player.w / 2, py + player.h / 2, 34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawObstacle(obs) {
+        ctx.save();
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = '#f43f5e';
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(obs.x + 5, obs.y + obs.h - 5);
+        ctx.lineTo(obs.x + obs.w - 5, obs.y + 5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawSwordWaves() {
+        swordWaves.forEach((w) => {
+          ctx.save();
+          ctx.shadowBlur = 22;
+          ctx.shadowColor = '#10b981';
+          ctx.strokeStyle = '#6ee7b7';
+          ctx.lineWidth = 8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(w.x - 10, w.y + w.h / 2, w.h * 0.52, -Math.PI * 0.42, Math.PI * 0.42);
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+
+      function drawParticles() {
+        particles.forEach((p) => {
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+        });
+        ctx.globalAlpha = 1;
+      }
+
+      function drawEffectsAndHUD() {
+        if (bulletTimeLeft > 0) {
+          const grad = ctx.createRadialGradient(W / 2, H / 2, W * 0.25, W / 2, H / 2, W * 0.65);
+          grad.addColorStop(0, 'rgba(34, 211, 238, 0)');
+          grad.addColorStop(1, 'rgba(6, 182, 212, 0.35)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        // 右上角：誇張放大的效果倒數秒數（顏色與效果條相同）
+        const activeTimers = [];
+        if (bulletTimeLeft > 0) {
+          activeTimers.push({ label: '子彈時間', time: bulletTimeLeft, color: '#22d3ee' });
+        }
+        if (clearTimeLeft > 0) {
+          activeTimers.push({ label: '刀氣清場', time: clearTimeLeft, color: '#10b981' });
+        }
+        if (shieldTimeLeft > 0) {
+          activeTimers.push({ label: '護盾無敵', time: shieldTimeLeft, color: '#f59e0b' });
+        }
+
+        let rightY = 58;
+        activeTimers.forEach((item) => {
+          const isEnding = item.time <= 3.0;
+          // 最後 3 秒脈動放大閃爍
+          const pulse = isEnding ? 1 + Math.abs(Math.sin(performance.now() * 0.014)) * 0.22 : 1;
+          const alpha = isEnding ? 0.68 + Math.abs(Math.sin(performance.now() * 0.014)) * 0.32 : 1;
+
+          ctx.save();
+          ctx.translate(W - 22, rightY);
+          ctx.scale(pulse, pulse);
+          ctx.globalAlpha = alpha;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+
+          // 外發光超大倒數數字
+          ctx.font = '900 52px "Segoe UI", system-ui, sans-serif';
+          ctx.fillStyle = item.color;
+          ctx.shadowBlur = isEnding ? 28 : 18;
+          ctx.shadowColor = item.color;
+          ctx.fillText(`${item.time.toFixed(1)}s`, 0, 0);
+
+          // 效果名稱標籤（同色系）
+          ctx.font = '700 14px "Microsoft JhengHei", sans-serif';
+          ctx.shadowBlur = 10;
+          ctx.fillText(item.label, -4, -34);
+          ctx.restore();
+
+          rightY += 76;
+        });
+
+        if (bannerTimer > 0) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, bannerTimer);
+          ctx.font = 'bold 26px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = bannerColor;
+          ctx.shadowBlur = 14;
+          ctx.shadowColor = bannerColor;
+          ctx.fillText(bannerText, W / 2, 76);
+          ctx.restore();
+        }
+      }
+
+      function render() {
+        drawBackground();
+        drawGround();
+        obstacles.forEach((obs) => drawObstacle(obs));
+        drawPlayer();
+        drawSwordWaves();
+        drawParticles();
+        drawEffectsAndHUD();
+      }
+
+      function gameLoop(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        const rawDt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+        lastTimestamp = timestamp;
+
+        update(rawDt);
+        render();
+        requestAnimationFrame(gameLoop);
+      }
+
+      // 事件綁定
+      window.addEventListener('keydown', (e) => {
+        if (gameState === 'naming') return; // 輸入名字時不觸發技能與跳躍
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+          e.preventDefault();
+          if (gameState === 'playing') jump();
+          else if (gameState === 'idle' || gameState === 'gameover') resetGame();
+        } else if (e.code === 'KeyA') {
+          activateBulletTime();
+        } else if (e.code === 'KeyS') {
+          activateBladeWave();
+        } else if (e.code === 'KeyD') {
+          activateShield();
+        } else if (e.code === 'KeyF') {
+          activateMiracle();
+        }
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (gameState === 'playing') jump();
+      });
+
+      recordForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = playerNameInput.value.trim();
+        if (!name) return;
+        submitRecordBtn.disabled = true;
+        submitRecordBtn.textContent = '儲存中...';
+        try {
+          await saveRecord(name, survivalTime);
+        } catch (err) {
+          alert('紀錄儲存失敗，請確認 GAS 網址與部署權限。');
+        } finally {
+          submitRecordBtn.disabled = false;
+          submitRecordBtn.textContent = '送出紀錄';
+          showGameOverScreen();
+        }
+      });
+
+      skipRecordBtn.addEventListener('click', showGameOverScreen);
+      startBtn.addEventListener('click', resetGame);
+      restartBtn.addEventListener('click', resetGame);
+      btnBullet.addEventListener('click', activateBulletTime);
+      btnBlade.addEventListener('click', activateBladeWave);
+      btnShield.addEventListener('click', activateShield);
+      btnMiracle.addEventListener('click', activateMiracle);
+      btnMute.addEventListener('click', () => {
+        isMuted = !isMuted;
+        btnMute.textContent = isMuted ? '音效：關' : '音效：開';
+      });
+
+      // 啟動
+      fetchLeaderboard();
+      render();
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>
