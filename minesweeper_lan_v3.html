@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>連線版踩地雷對戰 (9×9)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #e0e7ff 0%, #f1f5f9 100%);
+            --board-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+            --panel-bg: #f8fafc;
+            --cell-unrevealed-bg: #e2e8f0;
+            --cell-highlight: #ffffff;
+            --cell-shadow: #94a3b8;
+            --cell-revealed-bg: #f1f5f9;
+            --cell-revealed-border: #cbd5e1;
+            --danger-bg: #ef4444;
+            --danger-soft: #fee2e2;
+            --accent-color: #2563eb;
+            --accent-hover: #1d4ed8;
+            --led-bg: #0f172a;
+            --led-text: #f43f5e;
+            --cell-size: 36px;
+            --cell-font-size: 18px;
+            --opp-cell-size: 28px;
+            --opp-font-size: 14px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: var(--bg-gradient);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 18px 12px 40px;
+            color: #1e293b;
+            user-select: none;
+        }
+
+        .header { text-align: center; margin-bottom: 14px; }
+        .header h1 {
+            font-size: 1.8rem; font-weight: 900; letter-spacing: 0.05em; color: #0f172a;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+        }
+
+        /* 連線狀態條 */
+        .conn-bar {
+            display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+            background: rgba(255,255,255,0.9); border: 1px solid #cbd5e1; border-radius: 12px;
+            padding: 8px 14px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(15,23,42,0.06);
+            font-size: 0.85rem;
+        }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; display: inline-block; }
+        .status-dot.online { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+        .status-dot.playing { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+
+        .conn-input {
+            font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; padding: 6px 10px;
+            border: 1px solid #cbd5e1; border-radius: 8px; width: 180px; color: #0f172a;
+        }
+
+        .lobby-select {
+            font-family: 'Noto Sans TC', sans-serif; font-size: 0.88rem; font-weight: 700;
+            padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 8px;
+            background: #fff; color: #0f172a; min-width: 240px; cursor: pointer;
+        }
+        .lobby-select:disabled { opacity: 0.6; cursor: not-allowed; background: #f1f5f9; }
+
+        .btn {
+            font-family: 'Noto Sans TC', sans-serif; font-size: 0.88rem; font-weight: 700;
+            padding: 7px 14px; border: none; border-radius: 8px; cursor: pointer;
+            transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+        }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary { background: var(--accent-color); color: #fff; }
+        .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+        .btn-success { background: #16a34a; color: #fff; }
+        .btn-success:hover:not(:disabled) { background: #15803d; }
+        .btn-danger { background: #dc2626; color: #fff; }
+        .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+        .btn-secondary { background: #e2e8f0; color: #334155; }
+        .btn-secondary:hover:not(:disabled) { background: #cbd5e1; }
+
+        /* 主版面 */
+        .app-layout {
+            display: flex; align-items: flex-start; justify-content: center;
+            gap: 18px; width: 100%; max-width: 1400px; flex-wrap: wrap;
+        }
+        .main-stage {
+            flex: 1; min-width: 300px; display: flex; flex-direction: column;
+            align-items: center; gap: 14px;
+        }
+
+        /* 大廳卡片 */
+        .card {
+            background: rgba(255,255,255,0.95); border: 2px solid #fff; border-radius: 16px;
+            padding: 18px; box-shadow: var(--board-shadow); width: 100%; max-width: 760px;
+        }
+        .card-title {
+            font-size: 1.15rem; font-weight: 900; color: #0f172a;
+            display: flex; align-items: center; justify-content: space-between;
+            border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px;
+        }
+        .fixed-rule-badge {
+            font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+            background: #e0e7ff; color: #3730a3;
+        }
+
+        .lobby-form-row {
+            display: flex; gap: 10px; margin-bottom: 14px; align-items: center; flex-wrap: wrap;
+        }
+        .lobby-select-row {
+            display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;
+        }
+        .error-hint {
+            display: none; width: 100%; padding: 8px 12px; border-radius: 8px;
+            background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;
+            font-size: 0.85rem; font-weight: 700; margin-bottom: 12px;
+        }
+        .error-hint.show { display: block; }
+
+        /* 控制列 */
+        .controls-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+        .btn-group {
+            display: inline-flex; background: rgba(255,255,255,0.85); padding: 4px;
+            border-radius: 12px; box-shadow: 0 2px 6px rgba(15,23,42,0.08); border: 1px solid #cbd5e1;
+        }
+        .mode-btn {
+            font-family: 'Noto Sans TC', sans-serif; font-size: 0.85rem; font-weight: 700;
+            padding: 6px 12px; border: none; background: transparent; color: #475569;
+            border-radius: 8px; cursor: pointer; transition: all 0.15s ease;
+        }
+        .mode-btn.active { background: #0f172a; color: #fff; }
+        .mode-btn.flag-active { background: #dc2626; color: #fff; }
+
+        /* 雙盤面容器（左：對手即時進度，右：我方遊戲區） */
+        .arena {
+            display: flex; align-items: flex-start; justify-content: center;
+            gap: 16px; width: 100%; flex-wrap: wrap;
+        }
+
+        .game-wrapper {
+            background: var(--panel-bg); border-radius: 16px; padding: 14px;
+            box-shadow: var(--board-shadow); border: 2px solid #fff;
+            display: flex; flex-direction: column; gap: 10px; max-width: 100%;
+        }
+        .game-wrapper.opponent-panel {
+            background: #f1f5f9; border-color: #cbd5e1;
+        }
+        .panel-label {
+            display: flex; align-items: center; justify-content: space-between;
+            font-weight: 900; font-size: 0.95rem; color: #0f172a; gap: 8px;
+        }
+        .phase-badge {
+            font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+            background: #dbeafe; color: #1d4ed8;
+        }
+        .phase-badge.ready { background: #dcfce7; color: #166534; }
+        .phase-badge.boom { background: #fee2e2; color: #991b1b; }
+
+        .status-bar {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            background: #e2e8f0; padding: 8px 12px; border-radius: 10px;
+            box-shadow: inset 0 2px 4px rgba(15,23,42,0.12); border: 1px solid #cbd5e1;
+        }
+        .led-display {
+            font-family: 'JetBrains Mono', monospace; font-size: 1.35rem; font-weight: 700;
+            background: var(--led-bg); color: var(--led-text); padding: 4px 10px;
+            border-radius: 8px; min-width: 68px; text-align: right;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.5); border: 2px solid #334155;
+        }
+        .opp-metrics {
+            display: flex; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem;
+            color: #334155; font-weight: 700; flex-wrap: wrap;
+        }
+        .opp-metric-pill {
+            background: #e2e8f0; padding: 4px 8px; border-radius: 8px;
+        }
+
+        .board-scroll-container {
+            overflow-x: auto; border-radius: 10px; background: #94a3b8; padding: 4px;
+            box-shadow: inset 0 3px 6px rgba(15,23,42,0.2);
+        }
+        .board {
+            display: grid; gap: 2px; margin: 0 auto; width: fit-content; touch-action: manipulation;
+        }
+
+        .cell {
+            width: var(--cell-size); height: var(--cell-size); font-size: var(--cell-font-size);
+            font-weight: 900; display: flex; align-items: center; justify-content: center;
+            border-radius: 4px; cursor: pointer; position: relative;
+        }
+        .board.opp-board .cell {
+            width: var(--opp-cell-size); height: var(--opp-cell-size);
+            font-size: var(--opp-font-size); cursor: default;
+        }
+        .cell.unrevealed {
+            background: var(--cell-unrevealed-bg);
+            box-shadow: inset 2px 2px 0 var(--cell-highlight), inset -2px -2px 0 var(--cell-shadow);
+        }
+        .cell.unrevealed:hover:not(.flagged) { background: #d5dde7; }
+        .cell.revealed {
+            background: var(--cell-revealed-bg); border: 1px solid var(--cell-revealed-border); cursor: default;
+        }
+        .cell.placed-mine {
+            background: #fee2e2; border: 1px solid #ef4444; box-shadow: none;
+        }
+        .cell.mine-hit { background: var(--danger-bg); border-color: #b91c1c; }
+        .cell.mine-shown { background: #e2e8f0; }
+        .cell.wrong-flag { background: var(--danger-soft); }
+        .cell.wrong-flag::after {
+            content: '✕'; position: absolute; color: #dc2626; font-weight: 900; line-height: 1;
+        }
+
+        .num-1 { color: #2563eb; } .num-2 { color: #16a34a; } .num-3 { color: #dc2626; }
+        .num-4 { color: #4f46e5; } .num-5 { color: #991b1b; } .num-6 { color: #0d9488; }
+        .num-7 { color: #1e293b; } .num-8 { color: #64748b; }
+
+        .message-banner {
+            display: none; text-align: center; padding: 10px 16px; border-radius: 10px;
+            font-weight: 700; font-size: 0.92rem;
+        }
+        .message-banner.win { display: block; background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+        .message-banner.lose { display: block; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .message-banner.info { display: block; background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+
+        /* 右側戰績表 */
+        .stats-panel {
+            width: 290px; flex-shrink: 0; background: rgba(255,255,255,0.92);
+            border: 2px solid #fff; border-radius: 16px; padding: 16px;
+            box-shadow: var(--board-shadow); display: flex; flex-direction: column; gap: 12px;
+        }
+        .stats-header {
+            display: flex; align-items: center; justify-content: space-between;
+            border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;
+        }
+        .stats-title { font-size: 1.05rem; font-weight: 900; color: #0f172a; }
+        .clear-btn {
+            font-size: 0.76rem; font-weight: 700; color: #dc2626; background: #fee2e2;
+            border: 1px solid #fecaca; border-radius: 8px; padding: 4px 10px; cursor: pointer;
+        }
+        .clear-confirm-box {
+            display: none; align-items: center; justify-content: space-between; gap: 8px;
+            background: #fef2f2; border: 1px solid #fca5a5; border-radius: 10px; padding: 8px 10px;
+            font-size: 0.8rem; color: #991b1b; font-weight: 700;
+        }
+        .clear-confirm-box.show { display: flex; }
+        .uid-box {
+            background: #0f172a; color: #f8fafc; border-radius: 12px; padding: 10px 12px;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .uid-label { font-size: 0.68rem; color: #94a3b8; font-weight: 700; }
+        .uid-value { font-family: 'JetBrains Mono', monospace; font-size: 1rem; color: #38bdf8; letter-spacing: 0.08em; }
+        .copy-btn {
+            font-size: 0.76rem; font-weight: 700; background: #1e293b; color: #e2e8f0;
+            border: 1px solid #334155; border-radius: 8px; padding: 5px 9px; cursor: pointer;
+        }
+        .copy-btn.copied { background: #16a34a; border-color: #16a34a; color: #fff; }
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .stat-card {
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+            padding: 8px 4px; text-align: center;
+        }
+        .stat-value { font-family: 'JetBrains Mono', monospace; font-size: 1.25rem; font-weight: 700; }
+        .stat-value.win { color: #16a34a; } .stat-value.lose { color: #dc2626; } .stat-value.rate { color: #2563eb; }
+        .stat-label { font-size: 0.72rem; color: #64748b; font-weight: 700; }
+        .history-list { max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+        .history-empty {
+            text-align: center; color: #94a3b8; font-size: 0.8rem; padding: 16px 8px;
+            background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px;
+        }
+        .history-item {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+            padding: 7px 10px; font-size: 0.8rem;
+        }
+        .badge { font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
+        .badge.win { background: #dcfce7; color: #166534; }
+        .badge.lose { background: #fee2e2; color: #991b1b; }
+        .badge.draw { background: #e2e8f0; color: #334155; }
+
+        /* 彈出挑戰邀請 Modal */
+        .modal-backdrop {
+            display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.45);
+            align-items: center; justify-content: center; z-index: 100; padding: 16px;
+        }
+        .modal-backdrop.show { display: flex; }
+        .modal {
+            background: #fff; border-radius: 16px; padding: 20px; width: 100%; max-width: 360px;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); text-align: center;
+        }
+        .modal h3 { margin-bottom: 8px; font-size: 1.15rem; }
+        .modal p { font-size: 0.9rem; color: #475569; margin-bottom: 16px; }
+        .modal-actions { display: flex; justify-content: center; gap: 10px; }
+
+        .hidden { display: none !important; }
+
+        @media (max-width: 980px) {
+            .stats-panel { width: 100%; max-width: 760px; }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="header">
+        <h1>💣 連線版踩地雷對戰</h1>
+    </header>
+
+    <!-- 連線列 -->
+    <div class="conn-bar">
+        <span><span class="status-dot" id="conn-dot"></span> <strong id="conn-text">尚未連線</strong></span>
+        <span id="conn-setup-area" style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <select class="conn-input" id="ws-url-select" aria-label="選擇伺服器" style="width:220px; cursor:pointer; background:#fff; font-family:'Noto Sans TC',sans-serif; font-weight:700;">
+                <option value="ws://172.20.4.100:8080/ws">資科二 (172.20.4.100)</option>
+                <option value="ws://172.20.4.174:8080/ws">資科一 (172.20.4.174)</option>
+                <option value="ws://localhost:8080/ws" selected>測試用 (localhost)</option>
+                <option value="custom">自訂位址...</option>
+            </select>
+            <input type="text" class="conn-input hidden" id="ws-url-custom" placeholder="ws://IP:8080/ws" aria-label="自訂伺服器位址" style="width:200px;">
+            <button class="btn btn-primary" id="btn-connect">連線大廳</button>
+        </span>
+        <button class="btn btn-danger hidden" id="btn-disconnect">退出連線</button>
+        <button class="btn btn-secondary hidden" id="btn-back-lobby">返回大廳</button>
+        <button class="btn btn-secondary" id="btn-sound-toggle" title="切換音效">🔊 音效開</button>
+    </div>
+
+    <div class="app-layout">
+        <main class="main-stage">
+
+            <!-- 1. 大廳畫面 -->
+            <section class="card" id="lobby-view">
+                <div class="card-title">
+                    <span>🏛️ 對戰大廳</span>
+                    <span class="fixed-rule-badge">固定場地：9×9（10 顆地雷）</span>
+                </div>
+
+                <!-- 暱稱禁用提示 -->
+                <div class="error-hint" id="lobby-error-hint"></div>
+
+                <div class="lobby-form-row">
+                    <label for="nickname-input" style="font-size:0.88rem; font-weight:700;">暱稱：</label>
+                    <input type="text" class="conn-input" id="nickname-input" maxlength="12" placeholder="輸入你的暱稱" style="width:160px;">
+                    <span style="font-size:0.8rem; color:#64748b;">※ 若暱稱曾被踢除，將不可再次使用</span>
+                </div>
+
+                <!-- 下拉選單選擇對手 -->
+                <div class="lobby-select-row">
+                    <label for="lobby-player-select" style="font-size:0.88rem; font-weight:700;">選擇對手：</label>
+                    <select class="lobby-select" id="lobby-player-select" disabled>
+                        <option value="">-- 請先連線至伺服器 --</option>
+                    </select>
+                    <button class="btn btn-primary" id="btn-challenge-selected" disabled>⚔️ 發起挑戰</button>
+                </div>
+            </section>
+
+            <!-- 2. 遊戲對戰畫面（第一階段：佈雷 / 第二階段：解雷） -->
+            <section id="game-view" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center; gap:12px;">
+                <div class="message-banner" id="message-banner" style="width:100%; max-width:960px;"></div>
+
+                <!-- 工具列 -->
+                <div class="controls-bar" id="setup-controls">
+                    <button class="btn btn-secondary" id="btn-random-mines">🎲 隨機佈雷</button>
+                    <button class="btn btn-secondary" id="btn-clear-mines">🧹 清空地雷</button>
+                    <button class="btn btn-success" id="btn-ready" disabled>✅ 佈雷完成，準備開始</button>
+                </div>
+                <div class="controls-bar hidden" id="play-controls">
+                    <div class="btn-group">
+                        <button class="mode-btn active" id="mode-dig">⛏️ 挖掘模式</button>
+                        <button class="mode-btn" id="mode-flag">🚩 插旗模式</button>
+                    </div>
+                    <button class="btn btn-primary hidden" id="btn-rematch">🔄 再戰一局</button>
+                </div>
+
+                <!-- 雙盤面區域：左方顯示對手、右方為自己 -->
+                <div class="arena">
+                    <!-- 左方：對手即時遊玩情形 -->
+                    <div class="game-wrapper opponent-panel hidden" id="opponent-wrapper">
+                        <div class="panel-label">
+                            <span>👤 對手：<span id="opp-name">對手</span></span>
+                            <span class="phase-badge" id="opp-badge">解雷中</span>
+                        </div>
+                        <div class="opp-metrics">
+                            <span class="opp-metric-pill">已解：<span id="opp-revealed">0</span></span>
+                            <span class="opp-metric-pill">旗幟：<span id="opp-flags">0</span></span>
+                            <span class="opp-metric-pill">時間：<span id="opp-time">0</span>s</span>
+                        </div>
+                        <div class="board-scroll-container">
+                            <div class="board opp-board" id="opp-board"></div>
+                        </div>
+                    </div>
+
+                    <!-- 右方：我方盤面（第一階段佈雷 / 第二階段解對手雷區） -->
+                    <div class="game-wrapper">
+                        <div class="panel-label">
+                            <span id="my-board-title">🛠️ 第一階段：佈置地雷 (9×9)</span>
+                            <span class="phase-badge" id="my-badge">佈雷中</span>
+                        </div>
+                        <div class="status-bar">
+                            <div class="led-display" id="mine-counter" aria-label="剩餘地雷數">010</div>
+                            <span style="font-size:1.5rem;" id="face-icon">🙂</span>
+                            <div class="led-display" id="timer" aria-label="遊戲時間">000</div>
+                        </div>
+                        <div class="board-scroll-container">
+                            <div class="board" id="my-board" oncontextmenu="return false;"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- 右側戰績表（改存 sessionStorage） -->
+        <aside class="stats-panel" aria-label="戰績表">
+            <div class="stats-header">
+                <div class="stats-title">🏆 戰績表</div>
+                <button class="clear-btn" id="clear-stats-btn">清除紀錄</button>
+            </div>
+            <div class="clear-confirm-box" id="clear-confirm-box">
+                <span>確定清除戰績？</span>
+                <div style="display:flex; gap:6px;">
+                    <button class="btn btn-danger" style="padding:3px 8px; font-size:0.75rem;" id="confirm-clear-yes">確定</button>
+                    <button class="btn btn-secondary" style="padding:3px 8px; font-size:0.75rem;" id="confirm-clear-no">取消</button>
+                </div>
+            </div>
+            <div class="uid-box">
+                <div>
+                    <div class="uid-label">PLAYER UNIQUE ID (SESSION)</div>
+                    <div class="uid-value" id="player-uid">----------</div>
+                </div>
+                <button class="copy-btn" id="copy-uid-btn">複製 ID</button>
+            </div>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value win" id="stat-wins">0</div>
+                    <div class="stat-label">勝場</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value lose" id="stat-losses">0</div>
+                    <div class="stat-label">敗場</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value rate" id="stat-rate">0%</div>
+                    <div class="stat-label">勝率</div>
+                </div>
+            </div>
+            <div style="font-size:0.84rem; font-weight:700; display:flex; justify-content:space-between;">
+                <span>對戰紀錄（本次分頁）</span>
+                <span id="history-count" style="color:#64748b; font-weight:500;">共 0 筆</span>
+            </div>
+            <div class="history-list" id="history-list">
+                <div class="history-empty">尚無對戰紀錄。</div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- 挑戰邀請視窗 -->
+    <div class="modal-backdrop" id="challenge-modal">
+        <div class="modal">
+            <h3>⚔️ 收到挑戰邀請！</h3>
+            <p id="challenge-modal-text">玩家 邀請你進行 9×9 踩地雷對戰</p>
+            <div class="modal-actions">
+                <button class="btn btn-success" id="btn-accept-challenge">接受挑戰</button>
+                <button class="btn btn-danger" id="btn-decline-challenge">婉拒</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 固定場地大小為 9x9，10 顆地雷
+        const BOARD_ROWS = 9;
+        const BOARD_COLS = 9;
+        const TOTAL_MINES = 10;
+
+        // Unique ID 與戰績改存 sessionStorage（關閉分頁即重置，同一台開多分頁也不互相覆蓋）
+        const STORAGE_KEY_UID = 'minesweeper_lan_uid_v1';
+        const STORAGE_KEY_STATS = 'minesweeper_lan_stats_v1';
+        const STORAGE_KEY_NICK = 'minesweeper_lan_nick_v1';
+        const STORAGE_KEY_BANNED = 'minesweeper_lan_banned_names_v1';
+
+        let playerUid = '';
+        let playerNick = '';
+        let statsData = { wins: 0, losses: 0, history: [] };
+        let bannedNames = new Set();
+
+        let ws = null;
+        let phase = 'lobby'; // 'lobby' | 'setup' | 'playing' | 'finished'
+        let roomId = null;
+        let opponent = null;
+        let pendingChallenge = null;
+
+        // 第一階段佈雷
+        let myPlacedMines = new Set();
+        let iAmReady = false;
+        let oppReady = false;
+
+        // 第二階段解雷
+        let playBoard = [];
+        let oppBoardCells = [];
+        let flagsCount = 0;
+        let revealedCount = 0;
+        let inputMode = 'dig';
+        let myResult = null;
+        let elapsedSeconds = 0;
+        let timerInterval = null;
+        let startTimeMs = 0;
+
+        // DOM
+        const connDot = document.getElementById('conn-dot');
+        const connText = document.getElementById('conn-text');
+        const wsUrlSelect = document.getElementById('ws-url-select');
+        const wsUrlCustom = document.getElementById('ws-url-custom');
+        const connSetupArea = document.getElementById('conn-setup-area');
+        const btnConnect = document.getElementById('btn-connect');
+        const btnDisconnect = document.getElementById('btn-disconnect');
+        const btnBackLobby = document.getElementById('btn-back-lobby');
+        const btnSoundToggle = document.getElementById('btn-sound-toggle');
+        const lobbyView = document.getElementById('lobby-view');
+        const gameView = document.getElementById('game-view');
+        const lobbyErrorHint = document.getElementById('lobby-error-hint');
+        const lobbyPlayerSelect = document.getElementById('lobby-player-select');
+        const btnChallengeSelected = document.getElementById('btn-challenge-selected');
+        const nicknameInput = document.getElementById('nickname-input');
+        const setupControls = document.getElementById('setup-controls');
+        const playControls = document.getElementById('play-controls');
+        const btnRandomMines = document.getElementById('btn-random-mines');
+        const btnClearMines = document.getElementById('btn-clear-mines');
+        const btnReady = document.getElementById('btn-ready');
+        const btnRematch = document.getElementById('btn-rematch');
+        const modeDigBtn = document.getElementById('mode-dig');
+        const modeFlagBtn = document.getElementById('mode-flag');
+        const oppWrapper = document.getElementById('opponent-wrapper');
+        const oppBoardEl = document.getElementById('opp-board');
+        const myBoardEl = document.getElementById('my-board');
+        const myBoardTitle = document.getElementById('my-board-title');
+        const myBadge = document.getElementById('my-badge');
+        const oppBadge = document.getElementById('opp-badge');
+        const oppNameEl = document.getElementById('opp-name');
+        const oppRevealedEl = document.getElementById('opp-revealed');
+        const oppFlagsEl = document.getElementById('opp-flags');
+        const oppTimeEl = document.getElementById('opp-time');
+        const mineCounterEl = document.getElementById('mine-counter');
+        const timerEl = document.getElementById('timer');
+        const faceIcon = document.getElementById('face-icon');
+        const messageBanner = document.getElementById('message-banner');
+        const challengeModal = document.getElementById('challenge-modal');
+        const challengeModalText = document.getElementById('challenge-modal-text');
+
+        // 取得目前選擇或自訂的伺服器位址
+        function getSelectedWsUrl() {
+            if (wsUrlSelect.value === 'custom') return wsUrlCustom.value.trim();
+            return wsUrlSelect.value;
+        }
+
+        wsUrlSelect.addEventListener('change', () => {
+            if (wsUrlSelect.value === 'custom') {
+                wsUrlCustom.classList.remove('hidden');
+                wsUrlCustom.focus();
+            } else {
+                wsUrlCustom.classList.add('hidden');
+            }
+        });
+
+        // === 音效系統 (Web Audio API，免外部音檔、離線可用) ===
+        let audioCtx = null;
+        let soundEnabled = true;
+
+        function ensureAudio() {
+            if (!soundEnabled) return null;
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+            return audioCtx;
+        }
+
+        function playTone(freq, duration, type = 'sine', volume = 0.12, delay = 0) {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const now = ctx.currentTime + delay;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(volume, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+        }
+
+        function playSfx(name) {
+            if (!soundEnabled) return;
+            if (name === 'start') {
+                // 遊戲開始：明亮上升三和弦
+                playTone(523.25, 0.14, 'triangle', 0.14, 0.00);
+                playTone(659.25, 0.14, 'triangle', 0.14, 0.09);
+                playTone(783.99, 0.28, 'triangle', 0.16, 0.18);
+            } else if (name === 'reveal') {
+                // 翻開牌面：清脆短音
+                playTone(660, 0.055, 'sine', 0.09, 0);
+                playTone(880, 0.04, 'sine', 0.05, 0.02);
+            } else if (name === 'flag') {
+                // 插旗：低高雙擊音
+                playTone(440, 0.06, 'square', 0.05, 0);
+                playTone(587.33, 0.07, 'square', 0.05, 0.04);
+            } else if (name === 'explode') {
+                // 爆炸：低頻噪聲 + 下滑低音
+                const ctx = ensureAudio();
+                if (!ctx) return;
+                const now = ctx.currentTime;
+                const bufSize = ctx.sampleRate * 0.45;
+                const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.25));
+                const noise = ctx.createBufferSource();
+                noise.buffer = buf;
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(900, now);
+                filter.frequency.exponentialRampToValueAtTime(80, now + 0.42);
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(ctx.destination);
+                noise.start(now);
+
+                const osc = ctx.createOscillator();
+                const og = ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(32, now + 0.4);
+                og.gain.setValueAtTime(0.22, now);
+                og.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                osc.connect(og);
+                og.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.42);
+            }
+        }
+
+        btnSoundToggle.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            btnSoundToggle.textContent = soundEnabled ? '🔊 音效開' : '🔇 靜音';
+            if (soundEnabled) playSfx('reveal');
+        });
+
+        function genUid() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let id = '';
+            for (let i = 0; i < 10; i++) id += chars[Math.floor(Math.random() * chars.length)];
+            return id;
+        }
+
+        function loadBannedNames() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_BANNED);
+                if (raw) {
+                    const arr = JSON.parse(raw);
+                    if (Array.isArray(arr)) bannedNames = new Set(arr.map(n => String(n).trim().toLowerCase()));
+                }
+            } catch (e) {}
+        }
+
+        function addBannedName(name) {
+            const norm = String(name || '').trim().toLowerCase();
+            if (!norm) return;
+            bannedNames.add(norm);
+            try {
+                localStorage.setItem(STORAGE_KEY_BANNED, JSON.stringify(Array.from(bannedNames)));
+            } catch (e) {}
+        }
+
+        function isNameBanned(name) {
+            return bannedNames.has(String(name || '').trim().toLowerCase());
+        }
+
+        function showLobbyError(msg) {
+            lobbyErrorHint.textContent = msg;
+            lobbyErrorHint.classList.add('show');
+        }
+        function clearLobbyError() {
+            lobbyErrorHint.textContent = '';
+            lobbyErrorHint.classList.remove('show');
+        }
+
+        function initStats() {
+            loadBannedNames();
+            try {
+                playerUid = sessionStorage.getItem(STORAGE_KEY_UID) || genUid();
+                sessionStorage.setItem(STORAGE_KEY_UID, playerUid);
+                playerNick = sessionStorage.getItem(STORAGE_KEY_NICK) || `玩家-${playerUid.slice(0, 4)}`;
+                const raw = sessionStorage.getItem(STORAGE_KEY_STATS);
+                if (raw) statsData = JSON.parse(raw);
+            } catch (e) {
+                if (!playerUid) playerUid = genUid();
+                if (!playerNick) playerNick = `玩家-${playerUid.slice(0, 4)}`;
+            }
+            nicknameInput.value = playerNick;
+            renderStats();
+        }
+
+        function saveStats() {
+            try { sessionStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(statsData)); } catch (e) {}
+        }
+
+        function recordResult(outcome, ratioText) {
+            if (outcome === 'win') statsData.wins++;
+            else if (outcome === 'lose') statsData.losses++;
+            const now = new Date();
+            const ts = now.toTimeString().slice(0, 8);
+            statsData.history.unshift({
+                outcome,
+                opp: opponent ? opponent.name : '對手',
+                note: ratioText || `${elapsedSeconds}s`,
+                timestamp: ts
+            });
+            if (statsData.history.length > 100) statsData.history.length = 100;
+            saveStats();
+            renderStats();
+        }
+
+        function renderStats() {
+            document.getElementById('player-uid').textContent = playerUid;
+            document.getElementById('stat-wins').textContent = statsData.wins;
+            document.getElementById('stat-losses').textContent = statsData.losses;
+            const total = statsData.wins + statsData.losses;
+            document.getElementById('stat-rate').textContent = total ? Math.round(statsData.wins / total * 100) + '%' : '0%';
+            document.getElementById('history-count').textContent = `共 ${statsData.history.length} 筆`;
+            const list = document.getElementById('history-list');
+            list.innerHTML = '';
+            if (!statsData.history.length) {
+                list.innerHTML = '<div class="history-empty">尚無對戰紀錄。</div>';
+                return;
+            }
+            statsData.history.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'history-item';
+                const label = item.outcome === 'win' ? '勝' : (item.outcome === 'lose' ? '敗' : '平');
+                row.innerHTML = `
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span class="badge ${item.outcome}">${label}</span>
+                        <span style="font-weight:700;">vs ${escapeHtml(item.opp)}</span>
+                    </div>
+                    <div style="text-align:right; font-family:'JetBrains Mono',monospace; font-size:0.74rem;">
+                        <div>${escapeHtml(item.note)}</div>
+                        <div style="color:#94a3b8; font-size:0.68rem;">${item.timestamp}</div>
+                    </div>`;
+                list.appendChild(row);
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+        }
+
+        function sendWs(type, payload = {}) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type, ...payload }));
+            }
+        }
+
+        function connectServer() {
+            ensureAudio();
+            clearLobbyError();
+            const url = getSelectedWsUrl();
+            if (!url) {
+                showLobbyError('請選擇或輸入有效的伺服器位址！');
+                return;
+            }
+
+            const desiredName = nicknameInput.value.trim() || `玩家-${playerUid.slice(0, 4)}`;
+            if (isNameBanned(desiredName)) {
+                showLobbyError(`暱稱「${desiredName}」已被踢除禁用，請更換其他暱稱後再連線！`);
+                nicknameInput.focus();
+                return;
+            }
+
+            if (ws) ws.close();
+            connText.textContent = '連線中...';
+            ws = new WebSocket(url);
+
+            ws.onopen = () => {
+                playerNick = desiredName;
+                try { sessionStorage.setItem(STORAGE_KEY_NICK, playerNick); } catch (e) {}
+                sendWs('join_lobby', { uid: playerUid, name: playerNick });
+            };
+
+            ws.onclose = () => {
+                connDot.className = 'status-dot';
+                connText.textContent = '已斷線';
+                connSetupArea.classList.remove('hidden');
+                btnDisconnect.classList.add('hidden');
+                btnBackLobby.classList.add('hidden');
+                lobbyPlayerSelect.innerHTML = '<option value="">-- 與伺服器中斷連線 --</option>';
+                lobbyPlayerSelect.disabled = true;
+                btnChallengeSelected.disabled = true;
+            };
+
+            ws.onmessage = (evt) => {
+                let msg;
+                try { msg = JSON.parse(evt.data); } catch (e) { return; }
+                handleServerMessage(msg);
+            };
+        }
+
+        function handleServerMessage(msg) {
+            switch (msg.type) {
+                case 'join_accepted':
+                    connDot.className = 'status-dot online';
+                    connText.textContent = `已連線大廳 (${playerNick})`;
+                    connSetupArea.classList.add('hidden');
+                    btnDisconnect.classList.remove('hidden');
+                    clearLobbyError();
+                    break;
+
+                case 'name_banned':
+                    addBannedName(msg.name || playerNick);
+                    showLobbyError(msg.reason || `暱稱「${msg.name || playerNick}」已被踢除，不可再使用！`);
+                    if (ws) ws.close();
+                    break;
+
+                case 'kicked':
+                    addBannedName(msg.name || playerNick);
+                    showLobbyError(msg.reason || `你已被踢出伺服器，暱稱「${msg.name || playerNick}」將不可再次使用。`);
+                    if (ws) ws.close();
+                    backToLobby(true);
+                    break;
+
+                case 'lobby_update':
+                    connDot.className = 'status-dot online';
+                    if (phase === 'lobby') connText.textContent = `已連線大廳 (${playerNick})`;
+                    renderLobbyDropdown(msg.players || []);
+                    break;
+
+                case 'challenge_received':
+                    pendingChallenge = msg;
+                    challengeModalText.textContent = `${msg.fromName} 邀請你進行 9×9 踩地雷對戰！`;
+                    challengeModal.classList.add('show');
+                    break;
+
+                case 'challenge_declined':
+                    alert(`${msg.byName || '對手'} 婉拒了你的挑戰。`);
+                    break;
+
+                case 'room_start_setup':
+                    enterSetupPhase(msg.roomId, msg.opponent);
+                    break;
+
+                case 'opponent_ready':
+                    oppReady = true;
+                    oppBadge.textContent = '已就緒';
+                    oppBadge.className = 'phase-badge ready';
+                    if (iAmReady) showMessage('雙方皆已就緒，即將開始！', 'info');
+                    else showMessage('對手已完成佈雷，等待你按下準備！', 'info');
+                    break;
+
+                case 'game_start':
+                    enterPlayingPhase(msg.opponentMines || []);
+                    break;
+
+                case 'opponent_progress':
+                    updateOpponentBoard(msg.snapshot);
+                    break;
+
+                case 'game_over':
+                    handleServerGameOver(msg);
+                    break;
+
+                case 'opponent_left':
+                    showMessage('對手已離開房間。', 'lose');
+                    stopTimer();
+                    phase = 'finished';
+                    btnRematch.classList.add('hidden');
+                    break;
+            }
+        }
+
+        function renderLobbyDropdown(players) {
+            const prevSelected = lobbyPlayerSelect.value;
+            const others = players.filter(p => p.uid !== playerUid);
+            lobbyPlayerSelect.innerHTML = '';
+
+            if (!others.length) {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = '-- 目前大廳無其他玩家 --';
+                lobbyPlayerSelect.appendChild(opt);
+                lobbyPlayerSelect.disabled = true;
+                btnChallengeSelected.disabled = true;
+                return;
+            }
+
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = `-- 請選擇對手 (共 ${others.length} 人) --`;
+            lobbyPlayerSelect.appendChild(placeholder);
+
+            others.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.uid;
+                const busy = p.status !== 'idle';
+                opt.textContent = `${p.name} (${p.uid}) ${busy ? '[對戰中]' : '[在線等待]'}`;
+                opt.disabled = busy;
+                lobbyPlayerSelect.appendChild(opt);
+            });
+
+            lobbyPlayerSelect.disabled = false;
+            if (prevSelected && Array.from(lobbyPlayerSelect.options).some(o => o.value === prevSelected && !o.disabled)) {
+                lobbyPlayerSelect.value = prevSelected;
+            }
+            updateChallengeBtnState();
+        }
+
+        function updateChallengeBtnState() {
+            const val = lobbyPlayerSelect.value;
+            const opt = lobbyPlayerSelect.selectedOptions[0];
+            btnChallengeSelected.disabled = !val || (opt && opt.disabled);
+        }
+
+        function backToLobby(silent = false) {
+            stopTimer();
+            if (!silent) sendWs('leave_room', {});
+            roomId = null;
+            opponent = null;
+            phase = 'lobby';
+            lobbyView.classList.remove('hidden');
+            gameView.classList.add('hidden');
+            btnBackLobby.classList.add('hidden');
+            if (!silent && ws && ws.readyState === WebSocket.OPEN) {
+                connDot.className = 'status-dot online';
+                connText.textContent = `已連線大廳 (${playerNick})`;
+            }
+        }
+
+        // === 第一階段：佈雷 (固定 9x9, 10雷) ===
+        function enterSetupPhase(rId, opp) {
+            roomId = rId;
+            opponent = opp;
+            phase = 'setup';
+            myPlacedMines.clear();
+            iAmReady = false;
+            oppReady = false;
+            myResult = null;
+            stopTimer();
+            elapsedSeconds = 0;
+
+            lobbyView.classList.add('hidden');
+            gameView.classList.remove('hidden');
+            btnBackLobby.classList.remove('hidden');
+            setupControls.classList.remove('hidden');
+            playControls.classList.add('hidden');
+            oppWrapper.classList.add('hidden');
+            btnRematch.classList.add('hidden');
+
+            connDot.className = 'status-dot playing';
+            connText.textContent = `對戰中 vs ${opp.name}`;
+            oppNameEl.textContent = opp.name;
+            myBoardTitle.textContent = `🛠️ 第一階段：佈置地雷 (9×9，需放置 ${TOTAL_MINES} 顆)`;
+            myBadge.textContent = '佈雷中';
+            myBadge.className = 'phase-badge';
+            faceIcon.textContent = '🛠️';
+            showMessage(`請點擊格子佈置 ${TOTAL_MINES} 顆地雷（或按「隨機佈雷」），完成後點擊準備開始。`, 'info');
+            updateLed(TOTAL_MINES, 0);
+            btnReady.disabled = true;
+            btnReady.textContent = '✅ 佈雷完成，準備開始';
+
+            renderSetupBoard();
+        }
+
+        function renderSetupBoard() {
+            myBoardEl.innerHTML = '';
+            myBoardEl.style.gridTemplateColumns = `repeat(${BOARD_COLS}, var(--cell-size))`;
+            myBoardEl.style.gridTemplateRows = `repeat(${BOARD_ROWS}, var(--cell-size))`;
+            for (let r = 0; r < BOARD_ROWS; r++) {
+                for (let c = 0; c < BOARD_COLS; c++) {
+                    const key = `${r},${c}`;
+                    const cellEl = document.createElement('div');
+                    cellEl.className = 'cell unrevealed';
+                    if (myPlacedMines.has(key)) {
+                        cellEl.classList.add('placed-mine');
+                        cellEl.textContent = '💣';
+                    }
+                    cellEl.addEventListener('click', () => {
+                        if (phase !== 'setup' || iAmReady) return;
+                        if (myPlacedMines.has(key)) {
+                            myPlacedMines.delete(key);
+                            cellEl.classList.remove('placed-mine');
+                            cellEl.textContent = '';
+                        } else if (myPlacedMines.size < TOTAL_MINES) {
+                            myPlacedMines.add(key);
+                            cellEl.classList.add('placed-mine');
+                            cellEl.textContent = '💣';
+                        }
+                        const remain = TOTAL_MINES - myPlacedMines.size;
+                        updateLed(remain, 0);
+                        btnReady.disabled = (remain !== 0);
+                    });
+                    myBoardEl.appendChild(cellEl);
+                }
+            }
+        }
+
+        function randomPlaceMines() {
+            if (phase !== 'setup' || iAmReady) return;
+            myPlacedMines.clear();
+            while (myPlacedMines.size < TOTAL_MINES) {
+                const r = Math.floor(Math.random() * BOARD_ROWS);
+                const c = Math.floor(Math.random() * BOARD_COLS);
+                myPlacedMines.add(`${r},${c}`);
+            }
+            updateLed(0, 0);
+            btnReady.disabled = false;
+            renderSetupBoard();
+        }
+
+        // === 第二階段：解雷對戰 ===
+        function enterPlayingPhase(oppMineList) {
+            phase = 'playing';
+            flagsCount = 0;
+            revealedCount = 0;
+            myResult = null;
+            elapsedSeconds = 0;
+            startTimeMs = Date.now();
+
+            setupControls.classList.add('hidden');
+            playControls.classList.remove('hidden');
+            oppWrapper.classList.remove('hidden');
+            btnRematch.classList.add('hidden');
+
+            myBoardTitle.textContent = `⚔️ 第二階段：解開 ${opponent.name} 的地雷 (9×9)`;
+            myBadge.textContent = '解雷中';
+            myBadge.className = 'phase-badge';
+            oppBadge.textContent = '解雷中';
+            oppBadge.className = 'phase-badge';
+            oppRevealedEl.textContent = '0';
+            oppFlagsEl.textContent = '0';
+            oppTimeEl.textContent = '0';
+            faceIcon.textContent = '🙂';
+            hideMessage();
+
+            const mineSet = new Set(oppMineList.map(m => `${m.r},${m.c}`));
+            playBoard = [];
+            for (let r = 0; r < BOARD_ROWS; r++) {
+                const row = [];
+                for (let c = 0; c < BOARD_COLS; c++) {
+                    row.push({
+                        r, c,
+                        isMine: mineSet.has(`${r},${c}`),
+                        isRevealed: false,
+                        isFlagged: false,
+                        isMineHit: false,
+                        neighborMines: 0,
+                        el: null
+                    });
+                }
+                playBoard.push(row);
+            }
+            for (let r = 0; r < BOARD_ROWS; r++) {
+                for (let c = 0; c < BOARD_COLS; c++) {
+                    if (playBoard[r][c].isMine) continue;
+                    let cnt = 0;
+                    forEachNeighbor(r, c, (nr, nc) => { if (playBoard[nr][nc].isMine) cnt++; });
+                    playBoard[r][c].neighborMines = cnt;
+                }
+            }
+
+            renderPlayBoard();
+            renderOpponentBoard();
+            startTimer();
+            playSfx('start');
+        }
+
+        function renderPlayBoard() {
+            myBoardEl.innerHTML = '';
+            myBoardEl.style.gridTemplateColumns = `repeat(${BOARD_COLS}, var(--cell-size))`;
+            myBoardEl.style.gridTemplateRows = `repeat(${BOARD_ROWS}, var(--cell-size))`;
+            for (let r = 0; r < BOARD_ROWS; r++) {
+                for (let c = 0; c < BOARD_COLS; c++) {
+                    const el = document.createElement('div');
+                    el.className = 'cell unrevealed';
+                    el.addEventListener('mouseup', (e) => {
+                        if (phase !== 'playing' || myResult) return;
+                        if (e.button === 2) { toggleFlag(r, c); }
+                        else if (e.button === 0) {
+                            const cell = playBoard[r][c];
+                            if (cell.isRevealed) chordCell(r, c);
+                            else if (inputMode === 'flag') toggleFlag(r, c);
+                            else revealCell(r, c);
+                        }
+                    });
+                    playBoard[r][c].el = el;
+                    myBoardEl.appendChild(el);
+                }
+            }
+            updateLed(TOTAL_MINES - flagsCount, elapsedSeconds);
+        }
+
+        function renderOpponentBoard() {
+            oppBoardEl.innerHTML = '';
+            oppBoardEl.style.gridTemplateColumns = `repeat(${BOARD_COLS}, var(--opp-cell-size))`;
+            oppBoardEl.style.gridTemplateRows = `repeat(${BOARD_ROWS}, var(--opp-cell-size))`;
+            oppBoardCells = [];
+            for (let r = 0; r < BOARD_ROWS; r++) {
+                const row = [];
+                for (let c = 0; c < BOARD_COLS; c++) {
+                    const el = document.createElement('div');
+                    el.className = 'cell unrevealed';
+                    oppBoardEl.appendChild(el);
+                    row.push(el);
+                }
+                oppBoardCells.push(row);
+            }
+        }
+
+        function forEachNeighbor(r, c, cb) {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (!dr && !dc) continue;
+                    const nr = r + dr, nc = c + dc;
+                    if (nr >= 0 && nr < BOARD_ROWS && nc >= 0 && nc < BOARD_COLS) cb(nr, nc);
+                }
+            }
+        }
+
+        function toggleFlag(r, c) {
+            const cell = playBoard[r][c];
+            if (cell.isRevealed) return;
+            if (cell.isFlagged) {
+                cell.isFlagged = false;
+                cell.el.textContent = '';
+                cell.el.classList.remove('flagged');
+                flagsCount--;
+            } else {
+                cell.isFlagged = true;
+                cell.el.textContent = '🚩';
+                cell.el.classList.add('flagged');
+                flagsCount++;
+            }
+            playSfx('flag');
+            updateLed(TOTAL_MINES - flagsCount, elapsedSeconds);
+            sendProgressSnapshot();
+        }
+
+        function revealCell(r, c) {
+            const cell = playBoard[r][c];
+            if (cell.isRevealed || cell.isFlagged) return;
+
+            if (cell.isMine) {
+                cell.isMineHit = true;
+                triggerLocalExplosion();
+                return;
+            }
+
+            const q = [cell];
+            while (q.length) {
+                const curr = q.shift();
+                if (curr.isRevealed || curr.isFlagged) continue;
+                curr.isRevealed = true;
+                revealedCount++;
+                curr.el.classList.remove('unrevealed');
+                curr.el.classList.add('revealed');
+                if (curr.neighborMines > 0) {
+                    curr.el.textContent = curr.neighborMines;
+                    curr.el.classList.add(`num-${curr.neighborMines}`);
+                } else {
+                    forEachNeighbor(curr.r, curr.c, (nr, nc) => {
+                        if (!playBoard[nr][nc].isRevealed && !playBoard[nr][nc].isFlagged) q.push(playBoard[nr][nc]);
+                    });
+                }
+            }
+
+            playSfx('reveal');
+            sendProgressSnapshot();
+            checkLocalWin();
+        }
+
+        function chordCell(r, c) {
+            const cell = playBoard[r][c];
+            if (!cell.isRevealed || cell.neighborMines === 0) return;
+            let nf = 0;
+            forEachNeighbor(r, c, (nr, nc) => { if (playBoard[nr][nc].isFlagged) nf++; });
+            if (nf === cell.neighborMines) {
+                forEachNeighbor(r, c, (nr, nc) => {
+                    if (!playBoard[nr][nc].isRevealed && !playBoard[nr][nc].isFlagged) revealCell(nr, nc);
+                });
+            }
+        }
+
+        function checkLocalWin() {
+            const safeTotal = BOARD_ROWS * BOARD_COLS - TOTAL_MINES;
+            if (revealedCount >= safeTotal && !myResult) {
+                myResult = 'won';
+                stopTimer();
+                const exactSec = Math.max(0.1, (Date.now() - startTimeMs) / 1000);
+                faceIcon.textContent = '😎';
+                myBadge.textContent = '已全解！';
+                myBadge.className = 'phase-badge ready';
+                sendWs('player_finished', {
+                    result: 'cleared',
+                    revealed: revealedCount,
+                    correctMines: TOTAL_MINES,
+                    seconds: exactSec
+                });
+            }
+        }
+
+        function triggerLocalExplosion() {
+            playSfx('explode');
+            myResult = 'lost';
+            stopTimer();
+            const exactSec = Math.max(0.1, (Date.now() - startTimeMs) / 1000);
+            faceIcon.textContent = '😵';
+            myBadge.textContent = '已爆炸';
+            myBadge.className = 'phase-badge boom';
+
+            for (let r = 0; r < BOARD_ROWS; r++) {
+                for (let c = 0; c < BOARD_COLS; c++) {
+                    const cell = playBoard[r][c];
+                    if (cell.isMine) {
+                        cell.el.classList.remove('unrevealed');
+                        cell.el.classList.add('revealed', cell.isMineHit ? 'mine-hit' : 'mine-shown');
+                        cell.el.textContent = '💣';
+                    } else if (cell.isFlagged) {
+                        cell.el.classList.remove('unrevealed');
+                        cell.el.classList.add('revealed', 'wrong-flag');
+                    }
+                }
+            }
+            sendProgressSnapshot(true);
+            let correctMines = 0;
+            for (let r = 0; r < BOARD_ROWS; r++) {
+                for (let c = 0; c < BOARD_COLS; c++) {
+                    if (playBoard[r][c].isMine && playBoard[r][c].isFlagged) correctMines++;
+                }
+            }
+            sendWs('player_finished', {
+                result: 'exploded',
+                revealed: revealedCount,
+                correctMines: correctMines,
+                seconds: exactSec
+            });
+            showMessage('💥 你踩到地雷了！等待對手結果以判定勝負...', 'lose');
+        }
+
+        function sendProgressSnapshot(exploded = false) {
+            const grid = [];
+            for (let r = 0; r < BOARD_ROWS; r++) {
+                let rowStr = '';
+                for (let c = 0; c < BOARD_COLS; c++) {
+                    const cell = playBoard[r][c];
+                    if (cell.isMineHit) rowStr += 'b';
+                    else if (cell.isRevealed && !cell.isMine) rowStr += String(cell.neighborMines);
+                    else if (cell.isFlagged) rowStr += 'f';
+                    else rowStr += 'u';
+                }
+                grid.push(rowStr);
+            }
+            sendWs('progress_update', {
+                snapshot: { grid, revealed: revealedCount, flags: flagsCount, seconds: elapsedSeconds, exploded }
+            });
+        }
+
+        function updateOpponentBoard(snap) {
+            if (!snap || !oppBoardCells.length) return;
+            oppRevealedEl.textContent = snap.revealed;
+            oppFlagsEl.textContent = snap.flags;
+            oppTimeEl.textContent = snap.seconds;
+            if (snap.exploded) {
+                oppBadge.textContent = '已爆炸';
+                oppBadge.className = 'phase-badge boom';
+            }
+            snap.grid.forEach((rowStr, r) => {
+                for (let c = 0; c < rowStr.length; c++) {
+                    const ch = rowStr[c];
+                    const el = oppBoardCells[r][c];
+                    if (!el) continue;
+                    el.className = 'cell';
+                    el.textContent = '';
+                    if (ch === 'u') {
+                        el.classList.add('unrevealed');
+                    } else if (ch === 'f') {
+                        el.classList.add('unrevealed', 'flagged');
+                        el.textContent = '🚩';
+                    } else if (ch === 'b') {
+                        el.classList.add('revealed', 'mine-hit');
+                        el.textContent = '💣';
+                    } else {
+                        el.classList.add('revealed');
+                        if (ch !== '0') {
+                            el.textContent = ch;
+                            el.classList.add(`num-${ch}`);
+                        }
+                    }
+                }
+            });
+        }
+
+        function handleServerGameOver(msg) {
+            phase = 'finished';
+            stopTimer();
+            btnRematch.classList.remove('hidden');
+            btnRematch.disabled = false;
+            btnRematch.textContent = '🔄 再戰一局';
+            const isDraw = !msg.winnerUid;
+            const iWon = msg.winnerUid === playerUid;
+
+            const ratioInfo = msg.summary || '';
+            if (isDraw) {
+                showMessage(`🤝 平手！${ratioInfo}`, 'info');
+                recordResult('draw', ratioInfo);
+            } else if (iWon) {
+                showMessage(`🏆 你贏了！${ratioInfo}`, 'win');
+                recordResult('win', ratioInfo);
+            } else {
+                showMessage(`😢 你輸了！${ratioInfo}`, 'lose');
+                recordResult('lose', ratioInfo);
+            }
+        }
+
+        function startTimer() {
+            stopTimer();
+            timerInterval = setInterval(() => {
+                elapsedSeconds++;
+                updateLed(TOTAL_MINES - flagsCount, elapsedSeconds);
+                if (phase === 'playing' && !myResult) sendProgressSnapshot();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        }
+
+        function updateLed(minesLeft, secs) {
+            const fmt = (n) => n < 0 ? '-' + String(Math.abs(n)).padStart(2, '0') : String(Math.min(999, n)).padStart(3, '0');
+            mineCounterEl.textContent = fmt(minesLeft);
+            timerEl.textContent = fmt(secs);
+        }
+
+        function showMessage(text, type) {
+            messageBanner.textContent = text;
+            messageBanner.className = `message-banner ${type}`;
+        }
+        function hideMessage() {
+            messageBanner.className = 'message-banner';
+        }
+
+        // 事件綁定
+        btnConnect.addEventListener('click', connectServer);
+        btnDisconnect.addEventListener('click', () => {
+            if (ws) { ws.close(); ws = null; }
+            backToLobby(true);
+            connSetupArea.classList.remove('hidden');
+            btnDisconnect.classList.add('hidden');
+        });
+        btnBackLobby.addEventListener('click', () => backToLobby(false));
+        lobbyPlayerSelect.addEventListener('change', updateChallengeBtnState);
+
+        btnChallengeSelected.addEventListener('click', () => {
+            const targetUid = lobbyPlayerSelect.value;
+            if (!targetUid) return;
+            sendWs('challenge', { targetUid });
+            btnChallengeSelected.disabled = true;
+            btnChallengeSelected.textContent = '⏳ 已發送邀請...';
+            setTimeout(() => {
+                btnChallengeSelected.textContent = '⚔️ 發起挑戰';
+                updateChallengeBtnState();
+            }, 3000);
+        });
+
+        btnRandomMines.addEventListener('click', randomPlaceMines);
+        btnClearMines.addEventListener('click', () => {
+            if (phase !== 'setup' || iAmReady) return;
+            myPlacedMines.clear();
+            updateLed(TOTAL_MINES, 0);
+            btnReady.disabled = true;
+            renderSetupBoard();
+        });
+
+        btnReady.addEventListener('click', () => {
+            if (phase !== 'setup' || myPlacedMines.size !== TOTAL_MINES || iAmReady) return;
+            iAmReady = true;
+            btnReady.disabled = true;
+            btnReady.textContent = '⏳ 等待對手就緒...';
+            myBadge.textContent = '已就緒';
+            myBadge.className = 'phase-badge ready';
+            const minesArr = Array.from(myPlacedMines).map(k => {
+                const [r, c] = k.split(',').map(Number);
+                return { r, c };
+            });
+            sendWs('player_ready', { mines: minesArr });
+        });
+
+        btnRematch.addEventListener('click', () => {
+            sendWs('rematch', {});
+            btnRematch.disabled = true;
+            btnRematch.textContent = '等待對手同意...';
+        });
+
+        modeDigBtn.addEventListener('click', () => {
+            inputMode = 'dig';
+            modeDigBtn.classList.add('active');
+            modeFlagBtn.classList.remove('flag-active');
+        });
+        modeFlagBtn.addEventListener('click', () => {
+            inputMode = 'flag';
+            modeFlagBtn.classList.add('flag-active');
+            modeDigBtn.classList.remove('active');
+        });
+
+        document.getElementById('btn-accept-challenge').addEventListener('click', () => {
+            challengeModal.classList.remove('show');
+            if (pendingChallenge) {
+                sendWs('challenge_response', { fromUid: pendingChallenge.fromUid, accept: true });
+                pendingChallenge = null;
+            }
+        });
+        document.getElementById('btn-decline-challenge').addEventListener('click', () => {
+            challengeModal.classList.remove('show');
+            if (pendingChallenge) {
+                sendWs('challenge_response', { fromUid: pendingChallenge.fromUid, accept: false });
+                pendingChallenge = null;
+            }
+        });
+
+        document.getElementById('copy-uid-btn').addEventListener('click', () => {
+            const ta = document.createElement('textarea');
+            ta.value = playerUid;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            const btn = document.getElementById('copy-uid-btn');
+            btn.textContent = '已複製！';
+            btn.classList.add('copied');
+            setTimeout(() => { btn.textContent = '複製 ID'; btn.classList.remove('copied'); }, 1500);
+        });
+        document.getElementById('clear-stats-btn').addEventListener('click', () => {
+            document.getElementById('clear-confirm-box').classList.toggle('show');
+        });
+        document.getElementById('confirm-clear-no').addEventListener('click', () => {
+            document.getElementById('clear-confirm-box').classList.remove('show');
+        });
+        document.getElementById('confirm-clear-yes').addEventListener('click', () => {
+            statsData = { wins: 0, losses: 0, history: [] };
+            saveStats();
+            renderStats();
+            document.getElementById('clear-confirm-box').classList.remove('show');
+        });
+
+        initStats();
+    </script>
+</body>
+</html>
