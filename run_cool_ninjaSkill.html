@@ -2,12 +2,12 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>霓虹極限跑酷 - 排行榜完整版</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>霓虹極限跑酷 - 行動裝置優化版</title>
   <style>
     :root {
       --bg-dark: #060913;
-      --panel: rgba(15, 23, 42, 0.82);
+      --panel: rgba(15, 23, 42, 0.85);
       --border: rgba(34, 211, 238, 0.35);
       --cyan: #22d3ee;
       --emerald: #10b981;
@@ -23,39 +23,57 @@
       -webkit-user-select: none;
       margin: 0;
       padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      min-height: 100dvh;
+      overflow-x: hidden;
     }
 
     body {
       background: radial-gradient(circle at top, #0f172a 0%, var(--bg-dark) 70%);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
-      min-height: 100vh;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
-      padding: 16px;
+      padding: 12px;
     }
 
+    /* 桌機：左側排行榜 (290px)、右側遊戲區 */
     .app-layout {
       width: 100%;
       max-width: 1260px;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 290px;
+      grid-template-columns: 290px minmax(0, 1fr);
       gap: 16px;
       align-items: start;
+      margin: auto 0;
     }
 
+    /* 手機／小螢幕：排行榜自動出現在最上方 */
     @media (max-width: 1024px) {
       .app-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+      }
+      .leaderboard-panel {
+        max-height: 220px !important;
+      }
+      .lb-table-wrap {
+        max-height: 160px !important;
       }
     }
 
     .game-wrapper {
       width: 100%;
+      min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
     /* 頂部 HUD */
@@ -64,26 +82,26 @@
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 8px 12px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 10px 16px;
+      padding: 10px 14px;
       backdrop-filter: blur(8px);
-      font-size: 14px;
+      font-size: 13px;
     }
 
     .hud-group {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
       flex-wrap: wrap;
     }
 
     .stat {
       display: flex;
       flex-direction: column;
-      line-height: 1.25;
+      line-height: 1.2;
     }
 
     .stat-label {
@@ -93,7 +111,7 @@
     }
 
     .stat-value {
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 700;
       color: var(--cyan);
       font-variant-numeric: tabular-nums;
@@ -105,8 +123,8 @@
     .skill-box {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      min-width: 100px;
+      gap: 3px;
+      min-width: 82px;
     }
 
     .skill-header {
@@ -114,24 +132,24 @@
       justify-content: space-between;
       font-size: 11px;
       color: #cbd5e1;
-      gap: 6px;
+      gap: 4px;
     }
 
     .pips {
       display: flex;
-      gap: 5px;
+      gap: 4px;
     }
 
     .pip {
-      width: 18px;
-      height: 8px;
+      width: 16px;
+      height: 7px;
       border-radius: 2px;
       background: rgba(148, 163, 184, 0.2);
       border: 1px solid rgba(148, 163, 184, 0.35);
       transition: all 0.2s;
     }
 
-    .pip.miracle-pip { width: 36px; }
+    .pip.miracle-pip { width: 32px; }
     .pip.bullet-active { background: var(--cyan); border-color: #a5f3fc; box-shadow: 0 0 8px rgba(34, 211, 238, 0.8); }
     .pip.blade-active { background: var(--emerald); border-color: #a7f3d0; box-shadow: 0 0 8px rgba(16, 185, 129, 0.8); }
     .pip.shield-active { background: var(--amber); border-color: #fde68a; box-shadow: 0 0 8px rgba(245, 158, 11, 0.8); }
@@ -156,23 +174,27 @@
     .charge-fill.amber { background: var(--amber); }
     .charge-fill.violet { background: var(--violet); }
 
-    /* 畫布容器 */
+    /* ✅ 修正行動裝置 Canvas 高度坍塌問題：改用 padding-top 鎖定 960:420 (43.75%) 比例 */
     .canvas-container {
       position: relative;
       width: 100%;
+      padding-top: 43.75%;
       border-radius: 14px;
       overflow: hidden;
       border: 1px solid var(--border);
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 25px rgba(34, 211, 238, 0.12);
       background: #050814;
+      touch-action: manipulation;
     }
 
     canvas {
-      display: block;
+      position: absolute;
+      inset: 0;
       width: 100%;
-      height: auto;
-      aspect-ratio: 16 / 7;
+      height: 100%;
+      display: block;
       cursor: pointer;
+      touch-action: manipulation;
     }
 
     /* 疊加介面 */
@@ -183,13 +205,14 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 14px;
-      background: rgba(6, 9, 19, 0.76);
+      gap: 10px;
+      background: rgba(6, 9, 19, 0.78);
       backdrop-filter: blur(4px);
       text-align: center;
-      padding: 20px;
+      padding: 14px;
       transition: opacity 0.2s ease;
       z-index: 10;
+      overflow-y: auto;
     }
 
     .overlay.hidden {
@@ -198,7 +221,7 @@
     }
 
     .overlay h1 {
-      font-size: 32px;
+      font-size: clamp(20px, 4vw, 32px);
       letter-spacing: 2px;
       color: #fff;
       text-shadow: 0 0 18px rgba(34, 211, 238, 0.7);
@@ -206,21 +229,21 @@
 
     .overlay p {
       color: #cbd5e1;
-      font-size: 14px;
+      font-size: clamp(11px, 2vw, 14px);
       max-width: 520px;
-      line-height: 1.7;
+      line-height: 1.55;
     }
 
     .name-form {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       width: 100%;
-      max-width: 300px;
-      background: rgba(15, 23, 42, 0.9);
+      max-width: 280px;
+      background: rgba(15, 23, 42, 0.92);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 12px;
     }
 
     .name-form input {
@@ -229,7 +252,7 @@
       background: #0f172a;
       border: 1px solid rgba(148, 163, 184, 0.4);
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 9px 12px;
       color: #fff;
       font-size: 15px;
       outline: none;
@@ -244,13 +267,14 @@
       background: linear-gradient(135deg, #06b6d4, #2563eb);
       color: #fff;
       border: none;
-      padding: 11px 28px;
+      padding: 10px 26px;
       font-size: 15px;
       font-weight: 700;
       border-radius: 999px;
       cursor: pointer;
       box-shadow: 0 0 20px rgba(34, 211, 238, 0.45);
       transition: transform 0.15s, box-shadow 0.15s;
+      touch-action: manipulation;
     }
 
     .btn-primary:hover {
@@ -264,40 +288,120 @@
       transform: none;
     }
 
-    /* 底部操作列 */
-    .controls {
+    /* ✅ 主畫面下方：五個行動裝置觸控按鈕列 */
+    .touch-controls {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .skill-buttons-group {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-pad {
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      background: rgba(15, 23, 42, 0.9);
+      color: #e2e8f0;
+      padding: 14px 16px;
+      min-width: 72px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s, background 0.15s, border-color 0.15s;
+      touch-action: manipulation;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.25;
+    }
+
+    .btn-pad span.key-hint {
+      font-size: 10px;
+      font-weight: 500;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .btn-pad:active:not(:disabled) {
+      transform: scale(0.94);
+    }
+
+    .btn-pad.bullet:not(:disabled) { border-color: var(--cyan); color: #a5f3fc; background: rgba(34, 211, 238, 0.16); }
+    .btn-pad.blade:not(:disabled) { border-color: var(--emerald); color: #a7f3d0; background: rgba(16, 185, 129, 0.16); }
+    .btn-pad.shield:not(:disabled) { border-color: var(--amber); color: #fde68a; background: rgba(245, 158, 11, 0.16); }
+    .btn-pad.miracle:not(:disabled) { border-color: var(--violet); color: #ddd6fe; background: rgba(167, 139, 250, 0.18); }
+
+    .btn-pad.jump-btn {
+      margin-left: auto;
+      min-width: 108px;
+      padding: 14px 22px;
+      border-color: var(--cyan);
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.35), rgba(37, 99, 235, 0.35));
+      color: #ffffff;
+      font-size: 16px;
+      box-shadow: 0 0 16px rgba(34, 211, 238, 0.25);
+    }
+
+    .btn-pad.jump-btn:active {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.6), rgba(37, 99, 235, 0.6));
+    }
+
+    .btn-pad:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    @media (max-width: 600px) {
+      .touch-controls {
+        gap: 10px;
+      }
+      .skill-buttons-group {
+        gap: 6px;
+        flex: 1;
+      }
+      .btn-pad {
+        padding: 12px 10px;
+        min-width: 54px;
+        font-size: 13px;
+        flex: 1 1 20%;
+      }
+      .btn-pad.jump-btn {
+        min-width: 80px;
+        padding: 12px 14px;
+        flex: 0 0 auto;
+      }
+    }
+
+    /* 底部說明與靜音列 */
+    .footer-bar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       font-size: 12px;
       color: #94a3b8;
-    }
-
-    .action-buttons {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
     }
 
     .btn-skill {
       border: 1px solid rgba(255, 255, 255, 0.18);
       background: rgba(15, 23, 42, 0.85);
       color: #e2e8f0;
-      padding: 8px 12px;
+      padding: 6px 12px;
       border-radius: 8px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.15s;
+      touch-action: manipulation;
     }
-
-    .btn-skill:hover:not(:disabled) { border-color: var(--cyan); background: rgba(34, 211, 238, 0.15); }
-    .btn-skill.blade:hover:not(:disabled) { border-color: var(--emerald); background: rgba(16, 185, 129, 0.15); }
-    .btn-skill.shield:hover:not(:disabled) { border-color: var(--amber); background: rgba(245, 158, 11, 0.15); }
-    .btn-skill.miracle:hover:not(:disabled) { border-color: var(--violet); background: rgba(167, 139, 250, 0.18); }
-    .btn-skill:disabled { opacity: 0.42; cursor: not-allowed; }
 
     /* 排行榜面板 */
     .leaderboard-panel {
@@ -309,7 +413,8 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      max-height: 540px;
+      max-height: 560px;
+      width: 100%;
     }
 
     .lb-header {
@@ -333,7 +438,7 @@
 
     .lb-table-wrap {
       overflow-y: auto;
-      max-height: 460px;
+      max-height: 480px;
     }
 
     .lb-table {
@@ -350,7 +455,7 @@
       border-bottom: 1px solid rgba(148, 163, 184, 0.15);
       position: sticky;
       top: 0;
-      background: rgba(15, 23, 42, 0.95);
+      background: rgba(15, 23, 42, 0.96);
     }
 
     .lb-table td {
@@ -366,12 +471,35 @@
     .lb-name { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lb-score { text-align: right; color: var(--cyan); font-weight: 700; }
     .lb-date { text-align: right; color: #64748b; font-size: 11px; }
-    .lb-empty { text-align: center; color: #64748b; padding: 24px 0; font-size: 12px; }
+    .lb-empty { text-align: center; color: #64748b; padding: 20px 0; font-size: 12px; }
   </style>
 </head>
 <body>
   <div class="app-layout">
-    <!-- 左側遊戲區 -->
+    <!-- 左側（小螢幕時在最上方）：排行榜 -->
+    <aside class="leaderboard-panel">
+      <div class="lb-header">
+        <h2>🏆 排行榜 Top 20</h2>
+        <span class="lb-status" id="lbStatus">讀取中...</span>
+      </div>
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>名字</th>
+              <th style="text-align:right;">秒數</th>
+              <th style="text-align:right;">日期</th>
+            </tr>
+          </thead>
+          <tbody id="lbBody">
+            <tr><td colspan="4" class="lb-empty">目前尚無紀錄</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </aside>
+
+    <!-- 右側（小螢幕時在排行榜下方）：主遊戲區 -->
     <div class="game-wrapper">
       <!-- 頂部狀態列 -->
       <div class="hud">
@@ -455,11 +583,9 @@
         <div class="overlay" id="startOverlay">
           <h1>霓虹極限跑酷</h1>
           <p>
-            按 <b>空白鍵 / ↑ / 點擊畫面</b> 跳躍，速度無上限！<br />
-            <b>[A]</b> 子彈時間（每 20s）：3 秒 0.3x 慢動作<br />
-            <b>[S]</b> 刀氣斬（每 30s）：摧毀障礙並清場 5 秒<br />
-            <b>[D]</b> 護盾（每 50s）：無敵 10 秒並撞碎障礙<br />
-            <b>[F]</b> 神跡（每 120s）：速度等級 -2<br />
+            按 <b>空白鍵 / ↑ / 點擊畫面 / 跳</b> 躍起，速度無上限！<br />
+            <b>[A]</b> 子彈（每 20s）：3s 慢動作｜<b>[S]</b> 刀氣（每 30s）：清場 5s<br />
+            <b>[D]</b> 護盾（每 50s）：無敵 10s｜<b>[F]</b> 神跡（每 120s）：速度 -2<br />
             <span style="color:#fbbf24;">存活超過 100 秒且進入前 20 名即可登榜！</span>
           </p>
           <button class="btn-primary" id="startBtn">開始奔跑</button>
@@ -484,48 +610,46 @@
         </div>
       </div>
 
-      <!-- 底部按鈕 -->
-      <div class="controls">
-        <div>操作：空白鍵 / ↑ 跳躍｜A 子彈｜S 刀氣｜D 護盾｜F 神跡</div>
-        <div class="action-buttons">
-          <button class="btn-skill" id="btnBullet" disabled>子彈 [A]</button>
-          <button class="btn-skill blade" id="btnBlade" disabled>刀氣 [S]</button>
-          <button class="btn-skill shield" id="btnShield" disabled>護盾 [D]</button>
-          <button class="btn-skill miracle" id="btnMiracle" disabled>神跡 [F]</button>
-          <button class="btn-skill" id="btnMute">音效：開</button>
+      <!-- 主畫面下方五個行動裝置觸控按鈕：子彈、刀氣、護盾、神跡 ... 跳 -->
+      <div class="touch-controls">
+        <div class="skill-buttons-group">
+          <button class="btn-pad bullet" id="btnBullet" disabled>
+            子彈
+            <span class="key-hint">[A]</span>
+          </button>
+          <button class="btn-pad blade" id="btnBlade" disabled>
+            刀氣
+            <span class="key-hint">[S]</span>
+          </button>
+          <button class="btn-pad shield" id="btnShield" disabled>
+            護盾
+            <span class="key-hint">[D]</span>
+          </button>
+          <button class="btn-pad miracle" id="btnMiracle" disabled>
+            神跡
+            <span class="key-hint">[F]</span>
+          </button>
         </div>
+
+        <button class="btn-pad jump-btn" id="btnJump">
+          跳
+          <span class="key-hint">[SPACE]</span>
+        </button>
+      </div>
+
+      <!-- 底部說明與音效開關 -->
+      <div class="footer-bar">
+        <div>鍵盤：空白鍵 / ↑ 跳躍｜A 子彈｜S 刀氣｜D 護盾｜F 神跡</div>
+        <button class="btn-skill" id="btnMute">音效：開</button>
       </div>
     </div>
-
-    <!-- 右側排行榜 -->
-    <aside class="leaderboard-panel">
-      <div class="lb-header">
-        <h2>🏆 排行榜 Top 20</h2>
-        <span class="lb-status" id="lbStatus">讀取中...</span>
-      </div>
-      <div class="lb-table-wrap">
-        <table class="lb-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>名字</th>
-              <th style="text-align:right;">秒數</th>
-              <th style="text-align:right;">日期</th>
-            </tr>
-          </thead>
-          <tbody id="lbBody">
-            <tr><td colspan="4" class="lb-empty">目前尚無紀錄</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </aside>
   </div>
 
   <script>
     (() => {
-      // ✅ 請將下方網址替換為你部署的 GAS 網頁應用程式網址（結尾為 /exec）
+      // GAS 網頁應用程式網址
       const GAS_URL = 'https://script.google.com/macros/s/AKfycbz7I29wiQjQ0OSNIMiJR3GxkbV31So4y0tONuPjr-P8t8ZYrBL3EyJRCPhllG2yO7HRBw/exec';
-      const MIN_QUALIFY_TIME = 100; // 超過 100 秒才有資格上榜
+      const MIN_QUALIFY_TIME = 100;
       const MAX_RANK_COUNT = 20;
       const LOCAL_LB_KEY = 'neon_runner_leaderboard_local_v1';
 
@@ -557,6 +681,7 @@
       const btnBlade = document.getElementById('btnBlade');
       const btnShield = document.getElementById('btnShield');
       const btnMiracle = document.getElementById('btnMiracle');
+      const btnJump = document.getElementById('btnJump');
       const btnMute = document.getElementById('btnMute');
 
       const startOverlay = document.getElementById('startOverlay');
@@ -575,7 +700,6 @@
       const lbBody = document.getElementById('lbBody');
       const lbStatus = document.getElementById('lbStatus');
 
-      // 排行榜資料
       let leaderboard = [];
 
       function getTodayString() {
@@ -711,7 +835,6 @@
         osc.stop(now + duration);
       }
 
-      // 效果倒數警示音效（最後 3 秒提示）
       function playWarningBeep(baseFreq, isFinalSecond) {
         if (isFinalSecond) {
           playTone(baseFreq * 1.35, baseFreq * 1.1, 0.14, 'square', 0.09);
@@ -720,31 +843,25 @@
         }
       }
 
-      // 遊戲狀態
       const STORAGE_KEY = 'neon_runner_best_time_v4';
       let bestTime = parseFloat(localStorage.getItem(STORAGE_KEY) || '0') || 0;
       uiBest.textContent = bestTime.toFixed(1) + 's';
 
-      let gameState = 'idle'; // idle | playing | gameover | naming
+      let gameState = 'idle';
       let survivalTime = 0;
       let speedMult = 1.0;
       let lastSpeedMilestone = 1.0;
       let bgOffset = 0;
       let lastTimestamp = 0;
 
-      // 技能系統
       let bullets = 0, bulletCharge = 0, bulletTimeLeft = 0;
       let blades = 0, bladeCharge = 0, clearTimeLeft = 0;
       let shields = 0, shieldCharge = 0, shieldTimeLeft = 0;
       let miracles = 0, miracleCharge = 0;
 
-      // 記錄上次觸發警告音效的秒數，避免同一秒重複響起
       let lastWarnSec = { bullet: 0, clear: 0, shield: 0 };
-
-      // 提示橫幅
       let bannerText = '', bannerColor = '#22d3ee', bannerTimer = 0;
 
-      // 主角物件
       const player = {
         x: 110,
         y: GROUND_Y - 48,
@@ -972,7 +1089,6 @@
           showBanner(`加速！ ${speedMult.toFixed(2)}x`, '#f59e0b', 1.3);
         }
 
-        // 子彈時間倒數與警示音效
         if (bulletTimeLeft > 0) {
           bulletTimeLeft = Math.max(0, bulletTimeLeft - rawDt);
           handleEffectWarning(bulletTimeLeft, 'bullet', 780);
@@ -987,7 +1103,6 @@
           }
         }
 
-        // 刀氣充能與清場倒數警示音效
         if (blades < 3) {
           bladeCharge += rawDt;
           if (bladeCharge >= 30) {
@@ -1002,7 +1117,6 @@
           handleEffectWarning(clearTimeLeft, 'clear', 660);
         }
 
-        // 護盾充能與倒數警示音效
         if (shieldTimeLeft > 0) {
           shieldTimeLeft = Math.max(0, shieldTimeLeft - rawDt);
           handleEffectWarning(shieldTimeLeft, 'shield', 560);
@@ -1291,7 +1405,6 @@
         let rightY = 58;
         activeTimers.forEach((item) => {
           const isEnding = item.time <= 3.0;
-          // 最後 3 秒脈動放大閃爍
           const pulse = isEnding ? 1 + Math.abs(Math.sin(performance.now() * 0.014)) * 0.22 : 1;
           const alpha = isEnding ? 0.68 + Math.abs(Math.sin(performance.now() * 0.014)) * 0.32 : 1;
 
@@ -1302,14 +1415,12 @@
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
 
-          // 外發光超大倒數數字
           ctx.font = '900 52px "Segoe UI", system-ui, sans-serif';
           ctx.fillStyle = item.color;
           ctx.shadowBlur = isEnding ? 28 : 18;
           ctx.shadowColor = item.color;
           ctx.fillText(`${item.time.toFixed(1)}s`, 0, 0);
 
-          // 效果名稱標籤（同色系）
           ctx.font = '700 14px "Microsoft JhengHei", sans-serif';
           ctx.shadowBlur = 10;
           ctx.fillText(item.label, -4, -34);
@@ -1351,9 +1462,9 @@
         requestAnimationFrame(gameLoop);
       }
 
-      // 事件綁定
+      // 鍵盤事件
       window.addEventListener('keydown', (e) => {
-        if (gameState === 'naming') return; // 輸入名字時不觸發技能與跳躍
+        if (gameState === 'naming') return;
         if (e.code === 'Space' || e.code === 'ArrowUp') {
           e.preventDefault();
           if (gameState === 'playing') jump();
@@ -1369,10 +1480,22 @@
         }
       });
 
+      // 觸控與點擊事件
       canvas.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         if (gameState === 'playing') jump();
       });
+
+      btnJump.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (gameState === 'playing') jump();
+        else if (gameState === 'idle' || gameState === 'gameover') resetGame();
+      });
+
+      btnBullet.addEventListener('pointerdown', (e) => { e.preventDefault(); activateBulletTime(); });
+      btnBlade.addEventListener('pointerdown', (e) => { e.preventDefault(); activateBladeWave(); });
+      btnShield.addEventListener('pointerdown', (e) => { e.preventDefault(); activateShield(); });
+      btnMiracle.addEventListener('pointerdown', (e) => { e.preventDefault(); activateMiracle(); });
 
       recordForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1394,10 +1517,6 @@
       skipRecordBtn.addEventListener('click', showGameOverScreen);
       startBtn.addEventListener('click', resetGame);
       restartBtn.addEventListener('click', resetGame);
-      btnBullet.addEventListener('click', activateBulletTime);
-      btnBlade.addEventListener('click', activateBladeWave);
-      btnShield.addEventListener('click', activateShield);
-      btnMiracle.addEventListener('click', activateMiracle);
       btnMute.addEventListener('click', () => {
         isMuted = !isMuted;
         btnMute.textContent = isMuted ? '音效：關' : '音效：開';
