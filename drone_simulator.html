@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>極簡 3D 無人機模擬器</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body { overflow: hidden; font-family: "Microsoft JhengHei", system-ui, sans-serif; background: #fff; }
+    canvas { display: block; }
+
+    /* 左上角遙測 HUD */
+    #hud {
+      position: fixed; top: 12px; left: 16px; z-index: 10;
+      font-size: 15px; line-height: 1.65; color: #111;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.9);
+      pointer-events: none;
+    }
+    #hud .warn { color: #d9a000; font-weight: 600; }
+    #hud .danger { color: #d62828; font-weight: 700; }
+
+    /* 右上角 2D 迷你雷達 */
+    #radar-wrap {
+      position: fixed; top: 12px; right: 16px; z-index: 20;
+      width: 240px;
+    }
+    #radar-title {
+      font-size: 13px; color: #111; margin-bottom: 4px; text-align: left;
+    }
+    #radar {
+      width: 240px; height: 210px;
+      border: 2px solid #00f0ff; border-radius: 14px;
+      background: rgba(255,255,255,0.88);
+      display: block;
+    }
+    #radar-legend {
+      margin-top: 6px; padding: 4px 10px;
+      font-size: 12px; color: #222;
+      background: rgba(255,255,255,0.92);
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    #radar-wrap.fullscreen {
+      top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%);
+      width: min(82vw, 720px);
+    }
+    #radar-wrap.fullscreen #radar {
+      width: 100%; height: min(72vh, 600px);
+    }
+
+    /* 右下角固定大小排行榜 */
+    #leaderboard {
+      position: fixed; right: 16px; bottom: 14px; z-index: 15;
+      width: 260px; height: 195px;
+      background: rgba(255, 255, 255, 0.93);
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+      padding: 8px 10px;
+      display: flex; flex-direction: column;
+      font-size: 12px; color: #111;
+    }
+    #lb-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 700; margin-bottom: 5px;
+      border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;
+    }
+    #lb-tabs { display: flex; gap: 4px; }
+    .lb-tab {
+      border: 1px solid #cbd5e1; background: #f8fafc;
+      border-radius: 6px; padding: 1px 6px; font-size: 11px; cursor: pointer;
+    }
+    .lb-tab.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+    #lb-list {
+      flex: 1; overflow-y: auto; line-height: 1.55;
+    }
+    .lb-row {
+      display: grid; grid-template-columns: 22px 1fr 50px 68px;
+      gap: 4px; padding: 1px 2px; border-radius: 4px;
+    }
+    .lb-row:nth-child(odd) { background: #f8fafc; }
+    .lb-rank { font-weight: 700; color: #475569; }
+    .lb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lb-time { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: #0284c7; }
+    .lb-date { text-align: right; font-size: 10px; color: #64748b; }
+    #lb-status {
+      font-size: 10px; color: #64748b; text-align: right; margin-top: 2px;
+    }
+
+    /* 底部操作提示列 */
+    #controls-bar {
+      position: fixed; left: 16px; bottom: 14px; z-index: 10;
+      background: rgba(255,255,255,0.92);
+      padding: 6px 14px; border-radius: 10px;
+      font-size: 13px; color: #111;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.08);
+    }
+
+    /* 過關姓名輸入 Modal */
+    #modal-backdrop {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(15, 23, 42, 0.4);
+      display: none; align-items: center; justify-content: center;
+    }
+    #modal {
+      background: #fff; border-radius: 14px; padding: 20px 24px;
+      width: 320px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+      text-align: center;
+    }
+    #modal h3 { font-size: 18px; margin-bottom: 6px; color: #0f172a; }
+    #modal p { font-size: 13px; color: #475569; margin-bottom: 12px; }
+    #player-name {
+      width: 100%; padding: 8px 10px; font-size: 14px;
+      border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 12px;
+    }
+    .modal-btns { display: flex; gap: 8px; justify-content: center; }
+    .modal-btns button {
+      padding: 7px 16px; border-radius: 8px; border: none;
+      font-size: 13px; cursor: pointer; font-weight: 600;
+    }
+    #btn-save { background: #0ea5e9; color: #fff; }
+    #btn-skip { background: #e2e8f0; color: #334155; }
+  </style>
+</head>
+<body>
+
+  <div id="hud">
+    <div id="hud-line1"></div>
+    <div id="hud-line2"></div>
+    <div id="hud-line3"></div>
+  </div>
+
+  <div id="radar-wrap">
+    <div id="radar-title">2D 迷你雷達 (按 M 切換全螢幕)</div>
+    <canvas id="radar" width="480" height="420"></canvas>
+    <div id="radar-legend">▲無人機 —飛行軌跡 ●目標光圈 ■建築(樓高)</div>
+  </div>
+
+  <div id="leaderboard">
+    <div id="lb-header">
+      <span>🏆 排行榜 Top 10</span>
+      <div id="lb-tabs">
+        <button class="lb-tab active" data-lvl="1">G1</button>
+        <button class="lb-tab" data-lvl="2">G2</button>
+        <button class="lb-tab" data-lvl="3">G3</button>
+      </div>
+    </div>
+    <div id="lb-list">載入中...</div>
+    <div id="lb-status">本地暫存模式</div>
+  </div>
+
+  <div id="controls-bar">
+    [W/S]升降 [A/D]旋轉 [↑/↓]前後 [←/→]左右 [V]FPV視角 [M]切換2D雷達/全螢幕地圖 [R]重玩 [N]跳關
+  </div>
+
+  <div id="modal-backdrop">
+    <div id="modal">
+      <h3 id="modal-title">🎉 進入前 10 名！</h3>
+      <p id="modal-desc"></p>
+      <input id="player-name" type="text" maxlength="20" placeholder="請輸入你的姓名" />
+      <div class="modal-btns">
+        <button id="btn-skip">略過</button>
+        <button id="btn-save">送出紀錄</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    // ====== 1. Google Apps Script API 設定 ======
+    // 請將你的 Web App URL 貼在這裡；若留空則自動使用瀏覽器 localStorage
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbzbX3_PzMwVwedc0THwzHrYX6oAg1xMVpatZk9mudeB3Z5WLyBN80e32ECvsh7coM1M-A/exec";
+
+    const LB_STORAGE_KEY = "drone_sim_leaderboard_v1";
+    let leaderboardData = { 1: [], 2: [], 3: [] };
+    let activeLbLevel = 1;
+    let pendingRecord = null;
+
+    const lbListEl = document.getElementById("lb-list");
+    const lbStatusEl = document.getElementById("lb-status");
+    const modalBackdrop = document.getElementById("modal-backdrop");
+    const playerNameInput = document.getElementById("player-name");
+
+    function sortAndTrimLeaderboard() {
+      [1, 2, 3].forEach(lvl => {
+        if (!Array.isArray(leaderboardData[lvl])) leaderboardData[lvl] = [];
+        leaderboardData[lvl].sort((a, b) => a.time - b.time);
+        leaderboardData[lvl] = leaderboardData[lvl].slice(0, 10);
+      });
+    }
+
+    function renderLeaderboard() {
+      document.querySelectorAll(".lb-tab").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.lvl) === activeLbLevel);
+      });
+      const rows = leaderboardData[activeLbLevel] || [];
+      if (rows.length === 0) {
+        lbListEl.innerHTML = `<div style="color:#94a3b8;padding:10px 0;text-align:center;">尚無紀錄，快來挑戰！</div>`;
+        return;
+      }
+      lbListEl.innerHTML = rows.map((r, i) => `
+        <div class="lb-row">
+          <span class="lb-rank">${i + 1}.</span>
+          <span class="lb-name" title="${r.name}">${r.name}</span>
+          <span class="lb-time">${Number(r.time).toFixed(1)}s</span>
+          <span class="lb-date">${r.date || ""}</span>
+        </div>
+      `).join("");
+    }
+
+    async function loadLeaderboard() {
+      if (!GAS_URL) {
+        try {
+          const saved = localStorage.getItem(LB_STORAGE_KEY);
+          if (saved) leaderboardData = JSON.parse(saved);
+        } catch (e) {}
+        sortAndTrimLeaderboard();
+        lbStatusEl.textContent = "本地模式（未設定 GAS_URL）";
+        renderLeaderboard();
+        return;
+      }
+      try {
+        lbStatusEl.textContent = "讀取 Google Sheet...";
+        const res = await fetch(GAS_URL);
+        const json = await res.json();
+        if (json.status === "ok" && json.data) {
+          leaderboardData = { 1: [], 2: [], 3: [], ...json.data };
+          sortAndTrimLeaderboard();
+          lbStatusEl.textContent = "已同步 Google Sheet";
+        } else {
+          lbStatusEl.textContent = "讀取失敗，使用快取";
+        }
+      } catch (e) {
+        lbStatusEl.textContent = "連線失敗，使用快取";
+      }
+      renderLeaderboard();
+    }
+
+    async function saveRecord(level, name, time, date) {
+      if (!leaderboardData[level]) leaderboardData[level] = [];
+      leaderboardData[level].push({ name, time: Number(time.toFixed(2)), date });
+      sortAndTrimLeaderboard();
+      activeLbLevel = level;
+      renderLeaderboard();
+
+      if (!GAS_URL) {
+        localStorage.setItem(LB_STORAGE_KEY, JSON.stringify(leaderboardData));
+        return;
+      }
+      try {
+        lbStatusEl.textContent = "寫入 Google Sheet...";
+        // 使用 text/plain 避免 GAS CORS preflight 問題
+        await fetch(GAS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ level, name, time: Number(time.toFixed(2)), date })
+        });
+        lbStatusEl.textContent = "已寫入 Google Sheet";
+      } catch (e) {
+        lbStatusEl.textContent = "寫入失敗，請檢查 GAS 權限";
+      }
+    }
+
+    document.querySelectorAll(".lb-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeLbLevel = Number(btn.dataset.lvl);
+        renderLeaderboard();
+      });
+    });
+
+    function checkTop10(level, elapsed) {
+      const list = leaderboardData[level] || [];
+      if (list.length < 10) return true;
+      return elapsed < list[list.length - 1].time;
+    }
+
+    function openNameModal(level, elapsed) {
+      const today = new Date().toISOString().slice(0, 10);
+      pendingRecord = { level, time: elapsed, date: today };
+      document.getElementById("modal-title").textContent = `🎉 第 ${level} 關 進入前 10 名！`;
+      document.getElementById("modal-desc").textContent = `完成時間：${elapsed.toFixed(1)} 秒 ｜ 日期：${today}`;
+      playerNameInput.value = "";
+      modalBackdrop.style.display = "flex";
+      setTimeout(() => playerNameInput.focus(), 50);
+    }
+
+    function closeNameModal() {
+      modalBackdrop.style.display = "none";
+      pendingRecord = null;
+      nextLevel();
+    }
+
+    document.getElementById("btn-save").addEventListener("click", async () => {
+      if (!pendingRecord) return;
+      const name = (playerNameInput.value || "無名飛手").trim().slice(0, 20);
+      await saveRecord(pendingRecord.level, name, pendingRecord.time, pendingRecord.date);
+      closeNameModal();
+    });
+    document.getElementById("btn-skip").addEventListener("click", closeNameModal);
+    playerNameInput.addEventListener("keydown", e => {
+      if (e.key === "Enter") document.getElementById("btn-save").click();
+      e.stopPropagation(); // 避免輸入姓名時觸發飛行按鍵
+    });
+
+    // ====== 2. 關卡資料（建築與綠環） ======
+    const RING_RADIUS = 4.2;
+    const RING_SAFE_MARGIN = RING_RADIUS + 2.5; // 綠環與建築物之間的安全距離
+
+    const LEVELS = [
+      {
+        id: 1, name: "新手試飛", wind: new THREE.Vector3(0, 0, 0),
+        start: new THREE.Vector3(0, 12, 30),
+        buildings: [
+          { x: -18, z: 5, w: 12, h: 32, d: 12 },
+          { x: 20, z: -10, w: 14, h: 40, d: 14 },
+          { x: -25, z: -32, w: 12, h: 28, d: 12 }
+        ],
+        rings: [
+          { x: 0, y: 14, z: 5 },
+          { x: 2, y: 18, z: -22 },
+          { x: 0, y: 15, z: -46 }
+        ]
+      },
+      {
+        id: 2, name: "高樓穿梭", wind: new THREE.Vector3(0, 0, 0),
+        start: new THREE.Vector3(0, 15, 42),
+        buildings: [
+          { x: -16, z: 20, w: 12, h: 48, d: 12 },
+          { x: 16, z: 20, w: 12, h: 42, d: 12 },
+          { x: 0, z: -4, w: 12, h: 36, d: 12 },
+          { x: -22, z: -24, w: 14, h: 52, d: 14 },
+          { x: 22, z: -24, w: 14, h: 46, d: 14 }
+        ],
+        rings: [
+          { x: 0, y: 20, z: 20 },
+          { x: -18, y: 26, z: -4 },
+          { x: 18, y: 22, z: -4 },
+          { x: 0, y: 28, z: -36 }
+        ]
+      },
+      {
+        id: 3, name: "側風挑戰", wind: new THREE.Vector3(3.2, 0, 0),
+        start: new THREE.Vector3(0, 16, 42),
+        buildings: [
+          { x: -20, z: 12, w: 14, h: 45, d: 14 },
+          { x: 20, z: 12, w: 14, h: 45, d: 14 },
+          { x: -18, z: -18, w: 12, h: 50, d: 12 },
+          { x: 18, z: -18, w: 12, h: 50, d: 12 }
+        ],
+        rings: [
+          { x: 0, y: 18, z: 14 },
+          { x: 0, y: 26, z: -6 },
+          { x: -4, y: 20, z: -30 },
+          { x: 6, y: 30, z: -46 }
+        ]
+      }
+    ];
+
+    // 自動防重疊：確保綠環座標不會與任何建築重疊（含安全邊界）
+    function ensureRingClearOfBuildings(ringPos, buildings) {
+      const p = { x: ringPos.x, y: ringPos.y, z: ringPos.z };
+      for (const b of buildings) {
+        const minX = b.x - b.w / 2 - RING_SAFE_MARGIN;
+        const maxX = b.x + b.w / 2 + RING_SAFE_MARGIN;
+        const minZ = b.z - b.d / 2 - RING_SAFE_MARGIN;
+        const maxZ = b.z + b.d / 2 + RING_SAFE_MARGIN;
+        const inXZ = p.x >= minX && p.x <= maxX && p.z >= minZ && p.z <= maxZ;
+        const inY = p.y <= b.h + RING_SAFE_MARGIN;
+
+        if (inXZ && inY) {
+          // 優先往高度上方抬離建築，若建築很高則往最近的外側推開
+          const distLeft = Math.abs(p.x - minX);
+          const distRight = Math.abs(maxX - p.x);
+          const distFront = Math.abs(maxZ - p.z);
+          const distBack = Math.abs(p.z - minZ);
+          const distTop = Math.abs(b.h + RING_SAFE_MARGIN - p.y);
+          const m = Math.min(distLeft, distRight, distFront, distBack, distTop);
+          if (m === distTop) p.y = b.h + RING_SAFE_MARGIN;
+          else if (m === distLeft) p.x = minX;
+          else if (m === distRight) p.x = maxX;
+          else if (m === distFront) p.z = maxZ;
+          else p.z = minZ;
+        }
+      }
+      return p;
+    }
+
+    // ====== 3. Three.js 場景建立 ======
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+    const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 600);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    // 地板網格
+    const grid = new THREE.GridHelper(240, 48, 0xb0b0b0, 0xd8d8d8);
+    scene.add(grid);
+
+    // 無人機模型（簡約青色機身 + 紅色機頭 + 4 顆旋翼）
+    const drone = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.5, 2.0),
+      new THREE.MeshBasicMaterial({ color: 0x00ffff })
+    );
+    drone.add(body);
+    const nose = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff1111 })
+    );
+    nose.position.set(0, 0.25, -1.05);
+    drone.add(nose);
+    const props = [];
+    const propMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.45 });
+    [[-1.6, -1.1], [1.6, -1.1], [-1.6, 1.1], [1.6, 1.1]].forEach(([px, pz]) => {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.05, 16), propMat);
+      p.position.set(px, 0.25, pz);
+      drone.add(p);
+      props.push(p);
+    });
+    scene.add(drone);
+
+    let levelIdx = 0;
+    let buildingMeshes = [];
+    let ringMeshes = [];
+    let ringsData = [];
+    let currentRingIdx = 0;
+    let velocity = new THREE.Vector3();
+    let yaw = 0;
+    let elapsed = 0;
+    let battery = 100;
+    let fpv = false;
+    let trail = [];
+    let levelFinished = false;
+
+    function clearLevelMeshes() {
+      buildingMeshes.forEach(m => scene.remove(m));
+      ringMeshes.forEach(m => scene.remove(m));
+      buildingMeshes = [];
+      ringMeshes = [];
+    }
+
+    function loadLevel(idx) {
+      levelIdx = (idx + LEVELS.length) % LEVELS.length;
+      const lvl = LEVELS[levelIdx];
+      activeLbLevel = lvl.id;
+      renderLeaderboard();
+
+      clearLevelMeshes();
+      drone.position.copy(lvl.start);
+      drone.rotation.set(0, 0, 0);
+      velocity.set(0, 0, 0);
+      yaw = 0;
+      elapsed = 0;
+      battery = 100;
+      currentRingIdx = 0;
+      trail = [{ x: drone.position.x, z: drone.position.z }];
+      levelFinished = false;
+
+      // 建立建築（灰色半透明 + 線框）
+      lvl.buildings.forEach(b => {
+        const g = new THREE.BoxGeometry(b.w, b.h, b.d);
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+        m.position.set(b.x, b.h / 2, b.z);
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(g),
+          new THREE.LineBasicMaterial({ color: 0x94a3b8 })
+        );
+        m.add(edges);
+        scene.add(m);
+        buildingMeshes.push(m);
+      });
+
+      // 建立綠環（自動避開建築重疊）
+      ringsData = lvl.rings.map(r => ensureRingClearOfBuildings(r, lvl.buildings));
+      ringsData.forEach((r, i) => {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(RING_RADIUS, 0.35, 12, 32),
+          new THREE.MeshBasicMaterial({ color: i === 0 ? 0x22c55e : 0x86efac })
+        );
+        ring.position.set(r.x, r.y, r.z);
+        scene.add(ring);
+        ringMeshes.push(ring);
+      });
+    }
+
+    function nextLevel() {
+      loadLevel(levelIdx + 1);
+    }
+
+    // ====== 4. 鍵盤輸入 ======
+    const keys = {};
+    window.addEventListener("keydown", e => {
+      if (modalBackdrop.style.display === "flex") return;
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === "v") fpv = !fpv;
+      if (k === "m") document.getElementById("radar-wrap").classList.toggle("fullscreen");
+      if (k === "r") loadLevel(levelIdx);
+      if (k === "n") nextLevel();
+    });
+    window.addEventListener("keyup", e => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    // ====== 5. 雷達繪製 ======
+    const radar = document.getElementById("radar");
+    const rctx = radar.getContext("2d");
+
+    function drawRadar() {
+      const w = radar.width, h = radar.height;
+      const scale = 3.2;
+      const cx = w / 2, cy = h / 2;
+      const toX = x => cx + x * scale;
+      const toY = z => cy + z * scale;
+
+      rctx.clearRect(0, 0, w, h);
+
+      // 建築
+      const lvl = LEVELS[levelIdx];
+      rctx.fillStyle = "rgba(148, 163, 184, 0.38)";
+      rctx.strokeStyle = "#64748b";
+      rctx.lineWidth = 1.5;
+      lvl.buildings.forEach(b => {
+        const rx = toX(b.x - b.w / 2);
+        const ry = toY(b.z - b.d / 2);
+        rctx.fillRect(rx, ry, b.w * scale, b.d * scale);
+        rctx.strokeRect(rx, ry, b.w * scale, b.d * scale);
+        rctx.fillStyle = "#334155";
+        rctx.font = "18px sans-serif";
+        rctx.fillText(`${b.h}m`, rx + 4, ry + 20);
+        rctx.fillStyle = "rgba(148, 163, 184, 0.38)";
+      });
+
+      // 飛行軌跡
+      if (trail.length > 1) {
+        rctx.strokeStyle = "#06b6d4";
+        rctx.lineWidth = 2.5;
+        rctx.beginPath();
+        trail.forEach((pt, i) => {
+          if (i === 0) rctx.moveTo(toX(pt.x), toY(pt.z));
+          else rctx.lineTo(toX(pt.x), toY(pt.z));
+        });
+        rctx.stroke();
+      }
+
+      // 目標光圈
+      if (currentRingIdx < ringsData.length) {
+        const t = ringsData[currentRingIdx];
+        const tx = toX(t.x), ty = toY(t.z);
+        rctx.fillStyle = "#22c55e";
+        rctx.beginPath();
+        rctx.arc(tx, ty, 9, 0, Math.PI * 2);
+        rctx.fill();
+        const dy = Math.round(t.y - drone.position.y);
+        rctx.fillStyle = "#ea580c";
+        rctx.font = "bold 20px sans-serif";
+        rctx.fillText(`${dy >= 0 ? "+" : ""}${dy}m`, tx + 12, ty + 7);
+      }
+
+      // 無人機箭頭
+      const dx = toX(drone.position.x), dy = toY(drone.position.z);
+      rctx.save();
+      rctx.translate(dx, dy);
+      rctx.rotate(-yaw);
+      rctx.fillStyle = "#00b4d8";
+      rctx.beginPath();
+      rctx.moveTo(0, -12);
+      rctx.lineTo(-9, 9);
+      rctx.lineTo(9, 9);
+      rctx.closePath();
+      rctx.fill();
+      rctx.restore();
+    }
+
+    // ====== 6. 主迴圈 ======
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      const lvl = LEVELS[levelIdx];
+      if (!levelFinished && modalBackdrop.style.display !== "flex") {
+        elapsed += dt;
+
+        // 旋轉 A/D
+        if (keys["a"]) yaw += 2.0 * dt;
+        if (keys["d"]) yaw -= 2.0 * dt;
+
+        // 移動加速度
+        const acc = new THREE.Vector3();
+        const thrust = 28;
+        if (keys["arrowup"]) acc.z -= thrust;
+        if (keys["arrowdown"]) acc.z += thrust;
+        if (keys["arrowleft"]) acc.x -= thrust;
+        if (keys["arrowright"]) acc.x += thrust;
+        if (keys["w"]) acc.y += thrust;
+        if (keys["s"]) acc.y -= thrust;
+
+        acc.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        acc.add(lvl.wind);
+
+        velocity.addScaledVector(acc, dt);
+        velocity.multiplyScalar(Math.pow(0.18, dt));
+        drone.position.addScaledVector(velocity, dt);
+        if (drone.position.y < 1) { drone.position.y = 1; velocity.y = Math.max(0, velocity.y); }
+
+        drone.rotation.y = yaw;
+        drone.rotation.x = (keys["arrowup"] ? -0.18 : keys["arrowdown"] ? 0.18 : 0);
+        drone.rotation.z = (keys["arrowleft"] ? 0.18 : keys["arrowright"] ? -0.18 : 0);
+
+        // 旋翼旋轉
+        props.forEach(p => { p.rotation.y += 28 * dt; });
+
+        // 電量消耗
+        const speed = velocity.length();
+        const drain = 0.6 + speed * 0.04;
+        battery = Math.max(0, battery - drain * dt);
+
+        // 軌跡記錄
+        const lastPt = trail[trail.length - 1];
+        if (!lastPt || Math.hypot(drone.position.x - lastPt.x, drone.position.z - lastPt.z) > 1.2) {
+          trail.push({ x: drone.position.x, z: drone.position.z });
+          if (trail.length > 260) trail.shift();
+        }
+
+        // 過環判斷
+        if (currentRingIdx < ringsData.length) {
+          const t = ringsData[currentRingIdx];
+          const dist = Math.hypot(drone.position.x - t.x, drone.position.y - t.y, drone.position.z - t.z);
+          if (dist < RING_RADIUS + 1.2) {
+            ringMeshes[currentRingIdx].visible = false;
+            currentRingIdx++;
+            if (currentRingIdx < ringMeshes.length) {
+              ringMeshes[currentRingIdx].material.color.setHex(0x22c55e);
+            } else {
+              levelFinished = true;
+              if (checkTop10(lvl.id, elapsed)) {
+                openNameModal(lvl.id, elapsed);
+              } else {
+                nextLevel();
+              }
+            }
+          }
+        }
+      }
+
+      // 相機視角
+      if (fpv) {
+        const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        camera.position.copy(drone.position).add(new THREE.Vector3(0, 0.4, 0)).addScaledVector(forward, 1.0);
+        camera.lookAt(camera.position.clone().add(forward));
+      } else {
+        const offset = new THREE.Vector3(0, 6.5, 13.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        camera.position.copy(drone.position).add(offset);
+        camera.lookAt(drone.position);
+      }
+
+      // HUD 更新
+      const t = ringsData[Math.min(currentRingIdx, ringsData.length - 1)];
+      const dist = t ? Math.hypot(drone.position.x - t.x, drone.position.y - t.y, drone.position.z - t.z) : 0;
+      const windText = lvl.wind.length() > 0 ? `側風 ${lvl.wind.x.toFixed(1)}m/s` : "無風";
+      const drainRate = 0.6 + velocity.length() * 0.04;
+      const estSec = drainRate > 0 ? battery / drainRate : 0;
+
+      document.getElementById("hud-line1").textContent =
+        `第 ${lvl.id} 關：${lvl.name} | 目標:${currentRingIdx}/${ringsData.length} | ${windText} | 時間:${elapsed.toFixed(1)}s | 視角:${fpv ? "FPV" : "第三人稱"}`;
+      document.getElementById("hud-line2").textContent =
+        `無人機位置: (${drone.position.x.toFixed(1)}, ${drone.position.y.toFixed(1)}, ${drone.position.z.toFixed(1)}) | 目標光圈位置: (${t.x.toFixed(1)}, ${t.y.toFixed(1)}, ${t.z.toFixed(1)}) | 距離: ${dist.toFixed(1)}m`;
+
+      const l3 = document.getElementById("hud-line3");
+      l3.className = battery < 20 ? "danger" : battery < 45 ? "warn" : "";
+      l3.textContent = `剩餘電池電量: ${battery.toFixed(1)}% | 預估剩餘時間: ${estSec.toFixed(1)} 秒 | 即時耗電: ${drainRate.toFixed(1)}%/s`;
+
+      drawRadar();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    loadLevel(0);
+    loadLeaderboard();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
