@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>霓虹俄羅斯方塊 Tetris (連線對戰版)</title>
+  <style>
+    :root {
+      --bg-dark: #0a0c16;
+      --panel-bg: #13172b;
+      --border-glow: #2a345c;
+      --text-main: #e2e8f0;
+      --text-dim: #7f8db3;
+      --accent: #00f0f0;
+      --accent-pink: #ff2e88;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #182040 0%, var(--bg-dark) 70%);
+      color: var(--text-main);
+      font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    h1 {
+      margin: 0 0 8px 0;
+      font-size: 1.4rem;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-shadow: 0 0 12px rgba(0, 240, 240, 0.6);
+    }
+
+    /* 訊息通知橫幅 (送禮 / 收到禮物) */
+    .toast-bar {
+      min-height: 28px;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #fde047;
+      text-align: center;
+      text-shadow: 0 0 10px rgba(250, 204, 21, 0.5);
+    }
+
+    .game-wrapper {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      justify-content: center;
+      flex-wrap: wrap;
+      width: 100%;
+      max-width: 1100px;
+    }
+
+    /* 左側：同局玩家即時縮圖 */
+    .players-panel {
+      width: 300px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-glow);
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+      max-height: 620px;
+      overflow-y: auto;
+    }
+
+    .players-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    .players-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .mini-card {
+      background: #0d1020;
+      border: 1px solid #263159;
+      border-radius: 6px;
+      padding: 4px;
+      text-align: center;
+      position: relative;
+    }
+
+    .mini-card.me { border-color: var(--accent); }
+    .mini-card.dead { opacity: 0.45; }
+
+    .mini-name {
+      font-size: 0.68rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+
+    .mini-canvas {
+      display: block;
+      margin: 0 auto;
+      background: #060811;
+      border-radius: 3px;
+    }
+
+    .mini-score {
+      font-size: 0.62rem;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 118px;
+    }
+
+    .panel-box {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-glow);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .panel-label { font-size: 0.72rem; color: var(--text-dim); margin-bottom: 4px; }
+    .panel-value { font-size: 1.2rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+    .preview-canvas { background: #0d1020; border-radius: 6px; display: block; margin: 0 auto; }
+
+    .board-container {
+      position: relative;
+      padding: 6px;
+      background: var(--panel-bg);
+      border: 2px solid #2e3b6e;
+      border-radius: 12px;
+      box-shadow: 0 0 28px rgba(0, 240, 240, 0.15);
+    }
+
+    @keyframes board-bump {
+      0%   { transform: translateY(0); }
+      40%  { transform: translateY(4px); }
+      100% { transform: translateY(0); }
+    }
+    .board-container.bump { animation: board-bump 0.12s ease-out; }
+
+    #board { display: block; background: #070912; border-radius: 6px; }
+
+    .overlay {
+      position: absolute;
+      inset: 6px;
+      background: rgba(7, 9, 18, 0.94);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      z-index: 10;
+    }
+    .overlay.hidden { display: none; }
+    .overlay h2 { margin: 0 0 8px 0; font-size: 1.4rem; color: var(--accent-pink); }
+    .overlay p { margin: 4px 0 10px 0; font-size: 0.85rem; color: var(--text-dim); }
+
+    .connect-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      max-width: 250px;
+    }
+
+    .connect-form select,
+    .connect-form input {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #3c4d8a;
+      background: #0d1226;
+      color: #fff;
+      font-size: 0.88rem;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .btn {
+      background: linear-gradient(135deg, #00c6ff, #0072ff);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn-secondary { background: #1f2644; border: 1px solid #354173; font-size: 0.8rem; padding: 7px; }
+    .btn-danger { background: #b91c1c; font-size: 0.8rem; padding: 7px; }
+
+    .rank-list {
+      width: 100%;
+      max-height: 280px;
+      overflow-y: auto;
+      font-size: 0.8rem;
+      margin: 8px 0;
+      text-align: left;
+    }
+    .rank-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .browser-controls {
+      display: grid;
+      margin-top: 10px;
+      gap: 8px;
+      grid-template-columns: repeat(6, 1fr);
+      width: 100%;
+      max-width: 560px;
+    }
+    .control-btn {
+      background: #1a213d;
+      border: 1px solid #324075;
+      color: #fff;
+      border-radius: 8px;
+      padding: 10px 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .controls-hint { margin-top: 8px; font-size: 0.75rem; color: var(--text-dim); text-align: center; }
+    .controls-hint kbd { background: #1d2442; border: 1px solid #334070; border-radius: 4px; padding: 1px 5px; }
+  </style>
+</head>
+<body>
+
+  <h1>NEON TETRIS ONLINE</h1>
+  <div class="toast-bar" id="toast-bar">請連線至伺服器加入對戰</div>
+
+  <div class="game-wrapper">
+    <!-- 左側：各玩家即時縮圖 -->
+    <div class="players-panel">
+      <div class="players-title" id="players-title">同局玩家 (0/30)</div>
+      <div class="players-grid" id="players-grid"></div>
+    </div>
+
+    <!-- HOLD 與控制 -->
+    <div class="side-panel">
+      <div class="panel-box">
+        <div class="panel-label">HOLD (C)</div>
+        <canvas id="hold" class="preview-canvas" width="90" height="90"></canvas>
+      </div>
+      <div class="panel-box">
+        <div class="panel-label">狀態</div>
+        <div class="panel-value" id="phase-text" style="font-size:0.95rem;">未連線</div>
+      </div>
+      <button class="btn btn-secondary" id="sound-btn">音效：開</button>
+      <button class="btn btn-danger" id="leave-btn">離開對戰</button>
+    </div>
+
+    <!-- 中央遊戲盤面 -->
+    <div class="board-container">
+      <canvas id="board" width="300" height="600"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="overlay-title">連線對戰大廳</h2>
+        <p id="overlay-desc">選擇伺服器並輸入顯示名稱</p>
+
+        <div class="connect-form" id="connect-form">
+          <select id="server-select">
+            <option value="ws://172.20.4.100:8080/ws">資科二 (172.20.4.100)</option>
+            <option value="ws://172.20.4.174:8080/ws">資科一 (172.20.4.174)</option>
+            <option value="ws://localhost:8080/ws" selected>測試用 (localhost)</option>
+          </select>
+          <input type="text" id="server-custom" placeholder="或手動輸入 ws://IP:8080/ws" />
+          <input type="text" id="player-name" placeholder="請輸入顯示名稱" maxlength="12" />
+          <button class="btn" id="connect-btn">連線並加入大廳</button>
+        </div>
+
+        <div class="rank-list hidden" id="rank-list"></div>
+        <button class="btn hidden" id="back-lobby-btn" style="max-width:220px;margin-top:8px;">返回連線畫面</button>
+      </div>
+    </div>
+
+    <!-- NEXT 與數據 -->
+    <div class="side-panel">
+      <div class="panel-box">
+        <div class="panel-label">NEXT</div>
+        <canvas id="next" class="preview-canvas" width="90" height="90"></canvas>
+      </div>
+      <div class="panel-box">
+        <div class="panel-label">分數</div>
+        <div class="panel-value" id="score">0</div>
+      </div>
+      <div class="panel-box">
+        <div class="panel-label">消行</div>
+        <div class="panel-value" id="lines">0</div>
+      </div>
+      <div class="panel-box">
+        <div class="panel-label">等級</div>
+        <div class="panel-value" id="level">1</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 瀏覽器操作按鈕 -->
+  <div class="browser-controls">
+    <button class="control-btn" id="btn-left">← 左移</button>
+    <button class="control-btn" id="btn-right">右移 →</button>
+    <button class="control-btn" id="btn-rotate">↻ 旋轉</button>
+    <button class="control-btn" id="btn-down">↓ 軟降</button>
+    <button class="control-btn" id="btn-hard">⤓ 硬降</button>
+    <button class="control-btn" id="btn-hold">⇄ HOLD</button>
+  </div>
+
+  <div class="controls-hint">
+    <kbd>←</kbd> <kbd>→</kbd> 移動 ｜
+    <kbd>↑</kbd> 旋轉 ｜
+    <kbd>↓</kbd> 軟降 (+1) ｜
+    <kbd>Space</kbd> 硬降 (+2/格) ｜
+    <kbd>C</kbd>/<kbd>Shift</kbd> Hold
+  </div>
+
+  <script>
+    // ====== 常數與 DOM ======
+    const COLS = 10, ROWS = 20, BLOCK = 30, PREVIEW_BLOCK = 20;
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const boardContainer = document.querySelector(".board-container");
+    const nextCtx = document.getElementById("next").getContext("2d");
+    const holdCtx = document.getElementById("hold").getContext("2d");
+
+    const scoreEl = document.getElementById("score");
+    const linesEl = document.getElementById("lines");
+    const levelEl = document.getElementById("level");
+    const phaseText = document.getElementById("phase-text");
+    const toastBar = document.getElementById("toast-bar");
+    const playersGrid = document.getElementById("players-grid");
+    const playersTitle = document.getElementById("players-title");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlay-title");
+    const overlayDesc = document.getElementById("overlay-desc");
+    const connectForm = document.getElementById("connect-form");
+    const serverSelect = document.getElementById("server-select");
+    const serverCustom = document.getElementById("server-custom");
+    const playerNameInput = document.getElementById("player-name");
+    const connectBtn = document.getElementById("connect-btn");
+    const rankList = document.getElementById("rank-list");
+    const backLobbyBtn = document.getElementById("back-lobby-btn");
+    const leaveBtn = document.getElementById("leave-btn");
+    const soundBtn = document.getElementById("sound-btn");
+
+    const COLORS = [null, "#00f0f0", "#3b82f6", "#f97316", "#facc15", "#22c55e", "#a855f7", "#ef4444", "#64748b"];
+    const SHAPES = [
+      null,
+      [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+      [[2,0,0],[2,2,2],[0,0,0]],
+      [[0,0,3],[3,3,3],[0,0,0]],
+      [[4,4],[4,4]],
+      [[0,5,5],[5,5,0],[0,0,0]],
+      [[0,6,0],[6,6,6],[0,0,0]],
+      [[7,7,0],[0,7,7],[0,0,0]]
+    ];
+
+    // ====== WebSocket 狀態 ======
+    let ws = null;
+    let myId = null;
+    let serverPhase = "DISCONNECTED";
+    let toastTimer = null;
+    let syncTimer = null;
+
+    function showToast(msg) {
+      toastBar.textContent = msg;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        if (serverPhase === "PLAYING") toastBar.textContent = "對戰進行中！一次消 2 行以上可送禮給其他玩家";
+      }, 4500);
+    }
+
+    function connectServer() {
+      initAudio();
+      const name = playerNameInput.value.trim();
+      if (!name) {
+        alert("請先輸入顯示名稱！");
+        playerNameInput.focus();
+        return;
+      }
+      const url = serverCustom.value.trim() || serverSelect.value;
+      try {
+        ws = new WebSocket(url);
+      } catch (e) {
+        alert("伺服器網址格式錯誤");
+        return;
+      }
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: "join", name }));
+        connectForm.style.display = "none";
+        rankList.classList.add("hidden");
+        backLobbyBtn.classList.add("hidden");
+        overlayTitle.textContent = "大廳等待中...";
+        overlayDesc.textContent = "等待滿 3 分鐘自動開局（不滿 5 人將補齊電腦 AI）";
+        showToast(`已連線至 ${url}`);
+      };
+
+      ws.onmessage = (evt) => {
+        const msg = JSON.parse(evt.data);
+        if (msg.type === "welcome") {
+          myId = msg.id;
+        } else if (msg.type === "state") {
+          handleServerState(msg);
+        } else if (msg.type === "gift_sent") {
+          showToast(`🎁 送禮給 ${msg.targets.join("、")}`);
+        } else if (msg.type === "gift_received") {
+          showToast(`⚠️ 來自 ${msg.from} 的禮物已送達！`);
+          addGarbageRow(msg.rows || 1);
+        }
+      };
+
+      ws.onclose = () => {
+        ws = null;
+        serverPhase = "DISCONNECTED";
+        phaseText.textContent = "已斷線";
+        stopGameLoop();
+        overlay.classList.remove("hidden");
+        connectForm.style.display = "flex";
+        overlayTitle.textContent = "連線中斷";
+        overlayDesc.textContent = "請重新選擇伺服器並連線";
+      };
+    }
+
+    function handleServerState(state) {
+      const prevPhase = serverPhase;
+      serverPhase = state.phase;
+      playersTitle.textContent = `同局玩家 (${state.playerCount}/30)`;
+      renderPlayersGrid(state.players);
+
+      if (state.phase === "LOBBY") {
+        const m = Math.floor(state.remainSeconds / 60);
+        const s = String(state.remainSeconds % 60).padStart(2, "0");
+        phaseText.textContent = `等待 ${m}:${s}`;
+        overlayTitle.textContent = "大廳等待中";
+        overlayDesc.textContent = `目前 ${state.playerCount} 人 ｜ 倒數 ${m}:${s} 自動開局`;
+        overlay.classList.remove("hidden");
+      } else if (state.phase === "PLAYING") {
+        phaseText.textContent = "對戰中";
+        if (prevPhase !== "PLAYING") {
+          startLocalMatch();
+        }
+      } else if (state.phase === "ENDED") {
+        phaseText.textContent = "本局結束";
+        stopGameLoop();
+        showEndRanking(state.players);
+      }
+    }
+
+    function renderPlayersGrid(players) {
+      playersGrid.innerHTML = "";
+      players.forEach(p => {
+        const card = document.createElement("div");
+        card.className = `mini-card ${p.id === myId ? "me" : ""} ${!p.alive ? "dead" : ""}`;
+        card.innerHTML = `
+          <div class="mini-name" title="${p.name}">${p.name}</div>
+          <canvas class="mini-canvas" width="50" height="100"></canvas>
+          <div class="mini-score">${p.score}分</div>
+        `;
+        playersGrid.appendChild(card);
+        const mc = card.querySelector("canvas").getContext("2d");
+        const bStr = p.board || "";
+        for (let r = 0; r < 20; r++) {
+          for (let c = 0; c < 10; c++) {
+            const ch = bStr[r * 10 + c];
+            if (ch && ch !== "0") {
+              mc.fillStyle = COLORS[Number(ch)] || "#64748b";
+              mc.fillRect(c * 5, r * 5, 4.5, 4.5);
+            }
+          }
+        }
+      });
+    }
+
+    function showEndRanking(players) {
+      overlayTitle.textContent = "本局成績排行";
+      overlayDesc.textContent = "對戰已結束，以下為本局排名：";
+      connectForm.style.display = "none";
+      rankList.classList.remove("hidden");
+      backLobbyBtn.classList.remove("hidden");
+      rankList.innerHTML = players.map((p, i) => `
+        <div class="rank-item">
+          <span>#${i + 1} ${p.name}${p.isBot ? " (AI)" : ""}</span>
+          <span>${p.score} 分 (Lv.${p.level})</span>
+        </div>
+      `).join("");
+      overlay.classList.remove("hidden");
+    }
+
+    function leaveMatch() {
+      if (ws) {
+        try { ws.send(JSON.stringify({ type: "leave" })); } catch {}
+        ws.close();
+      }
+      stopGameLoop();
+      location.reload();
+    }
+
+    // ====== 鎖定特效 ======
+    let lockFlashes = [], lockParticles = [];
+    function triggerLockEffect(piece, isHard = false) {
+      piece.matrix.forEach((row, r) => row.forEach((val, c) => {
+        if (val === 0) return;
+        const gx = piece.x + c, gy = piece.y + r;
+        if (gy < 0) return;
+        const color = COLORS[val];
+        lockFlashes.push({ x: gx, y: gy, color, life: 1.0 });
+        for (let i = 0; i < (isHard ? 4 : 2); i++) {
+          lockParticles.push({
+            x: (gx + Math.random()) * BLOCK, y: (gy + Math.random()) * BLOCK,
+            vx: (Math.random() - 0.5) * 3.2, vy: (Math.random() - 0.8) * 2.8,
+            color, life: 1.0
+          });
+        }
+      }));
+      if (isHard) {
+        boardContainer.classList.remove("bump");
+        void boardContainer.offsetWidth;
+        boardContainer.classList.add("bump");
+      }
+    }
+
+    function drawLockEffects(delta) {
+      const step = delta / 1000;
+      for (let i = lockFlashes.length - 1; i >= 0; i--) {
+        const f = lockFlashes[i];
+        f.life -= step * 4.5;
+        if (f.life <= 0) { lockFlashes.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = f.life * 0.85;
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(f.x * BLOCK + 1, f.y * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+        ctx.strokeStyle = f.color; ctx.lineWidth = 2;
+        ctx.strokeRect(f.x * BLOCK + 1, f.y * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+        ctx.restore();
+      }
+      for (let i = lockParticles.length - 1; i >= 0; i--) {
+        const p = lockParticles[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life -= step * 3.2;
+        if (p.life <= 0) { lockParticles.splice(i, 1); continue; }
+        ctx.save(); ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - 2, p.y - 2, 4, 4); ctx.restore();
+      }
+    }
+
+    // ====== 音效 ======
+    let soundEnabled = true, audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    }
+    function playTone(freq, type, dur, vol = 0.08) {
+      if (!soundEnabled || !audioCtx) return;
+      const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+      osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      g.gain.setValueAtTime(vol, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
+    }
+    soundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? "音效：開" : "音效：關";
+    });
+
+    // ====== 遊戲邏輯 ======
+    let board = createEmptyBoard(), current = null, nextType = 1, holdType = null, canHold = true;
+    let score = 0, lines = 0, level = 1, isRunning = false, dropCounter = 0, lastTime = 0, rafId = null;
+
+    function createEmptyBoard() { return Array.from({ length: ROWS }, () => Array(COLS).fill(0)); }
+    function randomType() { return Math.floor(Math.random() * 7) + 1; }
+    function createPiece(t) {
+      const m = SHAPES[t].map(r => [...r]);
+      return { type: t, matrix: m, x: Math.floor((COLS - m[0].length) / 2), y: 0 };
+    }
+    function getDropInterval() { return Math.max(90, 900 - (level - 1) * 80); }
+
+    function compressBoard() {
+      return board.map(row => row.join("")).join("");
+    }
+
+    function sendUpdate() {
+      if (ws && ws.readyState === WebSocket.OPEN && isRunning) {
+        ws.send(JSON.stringify({ type: "update", score, level, lines, board: compressBoard() }));
+      }
+    }
+
+    // 收到禮物：底部長高一格並隨機缺一洞
+    function addGarbageRow(count = 1) {
+      if (!isRunning) return;
+      for (let i = 0; i < count; i++) {
+        const hole = Math.floor(Math.random() * COLS);
+        const row = Array(COLS).fill(8);
+        row[hole] = 0;
+        board.shift();
+        board.push(row);
+        if (current && collide(current)) {
+          current.y = Math.max(0, current.y - 1);
+        }
+      }
+      sendUpdate();
+    }
+
+    function collide(piece, dx = 0, dy = 0, mat = piece.matrix) {
+      for (let r = 0; r < mat.length; r++) {
+        for (let c = 0; c < mat[r].length; c++) {
+          if (!mat[r][c]) continue;
+          const nx = piece.x + c + dx, ny = piece.y + r + dy;
+          if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+          if (ny >= 0 && board[ny][nx] !== 0) return true;
+        }
+      }
+      return false;
+    }
+
+    function rotateMatrix(mat) {
+      const N = mat.length, res = Array.from({ length: N }, () => Array(N).fill(0));
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) res[c][N - 1 - r] = mat[r][c];
+      return res;
+    }
+
+    function playerRotate() {
+      if (!current || !isRunning) return;
+      const rot = rotateMatrix(current.matrix);
+      for (const off of [0, -1, 1, -2, 2]) {
+        if (!collide(current, off, 0, rot)) { current.matrix = rot; current.x += off; playTone(440, "sine", 0.05, 0.05); return; }
+      }
+    }
+    function playerMove(dx) {
+      if (!current || !isRunning) return;
+      if (!collide(current, dx, 0)) { current.x += dx; playTone(260, "triangle", 0.04, 0.04); }
+    }
+    function playerHold() {
+      if (!current || !canHold || !isRunning) return;
+      const prev = holdType; holdType = current.type;
+      current = prev === null ? createPiece(nextType) : createPiece(prev);
+      if (prev === null) nextType = randomType();
+      canHold = false; drawPreviews();
+      playTone(380, "triangle", 0.07, 0.06);
+    }
+
+    function mergePiece(isHard = false) {
+      triggerLockEffect(current, isHard);
+      current.matrix.forEach((row, r) => row.forEach((val, c) => {
+        if (val && current.y + r >= 0) board[current.y + r][current.x + c] = val;
+      }));
+    }
+
+    function clearLines() {
+      let cleared = 0;
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (board[r].every(cell => cell !== 0)) {
+          board.splice(r, 1); board.unshift(Array(COLS).fill(0)); cleared++; r++;
+        }
+      }
+      if (cleared > 0) {
+        score += [0, 100, 300, 500, 800][cleared] * level;
+        lines += cleared;
+        level = Math.floor(lines / 10) + 1;
+        updateStats();
+        playTone(620, "triangle", 0.14, 0.08);
+        // 消除兩行以上，通知伺服器送禮
+        if (cleared >= 2 && ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "clear", lines: cleared }));
+        }
+      } else {
+        playTone(130, "triangle", 0.05, 0.04);
+      }
+    }
+
+    function spawnNext() {
+      current = createPiece(nextType);
+      nextType = randomType();
+      canHold = true;
+      drawPreviews();
+      if (collide(current)) localGameOver();
+    }
+
+    function playerDrop(isSoft = false) {
+      if (!current || !isRunning) return;
+      if (!collide(current, 0, 1)) {
+        current.y++;
+        if (isSoft) { score += 1; updateStats(); }
+      } else {
+        mergePiece(false); clearLines(); spawnNext();
+      }
+      dropCounter = 0;
+    }
+
+    function playerHardDrop() {
+      if (!current || !isRunning) return;
+      let dist = 0;
+      while (!collide(current, 0, 1)) { current.y++; dist++; }
+      score += dist * 2; updateStats();
+      playTone(160, "square", 0.08, 0.06);
+      mergePiece(true); clearLines(); spawnNext();
+      dropCounter = 0;
+    }
+
+    function updateStats() {
+      scoreEl.textContent = score;
+      linesEl.textContent = lines;
+      levelEl.textContent = level;
+    }
+
+    function drawBlock(c, x, y, color, size = BLOCK, ghost = false) {
+      if (ghost) {
+        c.strokeStyle = color; c.lineWidth = 2; c.globalAlpha = 0.35;
+        c.strokeRect(x * size + 2, y * size + 2, size - 4, size - 4); c.globalAlpha = 1; return;
+      }
+      c.fillStyle = color; c.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+      c.fillStyle = "rgba(255,255,255,0.2)"; c.fillRect(x * size + 2, y * size + 2, size - 4, 4);
+    }
+
+    function drawBoard() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      board.forEach((row, r) => row.forEach((val, c) => { if (val) drawBlock(ctx, c, r, COLORS[val]); }));
+      if (current) {
+        let gy = current.y;
+        while (!collide(current, 0, gy - current.y + 1)) gy++;
+        current.matrix.forEach((row, r) => row.forEach((val, c) => { if (val) drawBlock(ctx, current.x + c, gy + r, COLORS[val], BLOCK, true); }));
+        current.matrix.forEach((row, r) => row.forEach((val, c) => { if (val && current.y + r >= 0) drawBlock(ctx, current.x + c, current.y + r, COLORS[val]); }));
+      }
+    }
+
+    function drawPreview(tc, type, dim = false) {
+      tc.clearRect(0, 0, 90, 90);
+      if (!type) return;
+      const m = SHAPES[type];
+      const ox = (90 / PREVIEW_BLOCK - m[0].length) / 2, oy = (90 / PREVIEW_BLOCK - m.length) / 2;
+      tc.globalAlpha = dim ? 0.4 : 1;
+      m.forEach((row, r) => row.forEach((val, c) => { if (val) drawBlock(tc, ox + c, oy + r, COLORS[val], PREVIEW_BLOCK); }));
+      tc.globalAlpha = 1;
+    }
+    function drawPreviews() {
+      drawPreview(nextCtx, nextType, false);
+      drawPreview(holdCtx, holdType, !canHold);
+    }
+
+    function update(time = 0) {
+      if (!isRunning) return;
+      const delta = time - lastTime; lastTime = time;
+      dropCounter += delta;
+      if (dropCounter > getDropInterval()) playerDrop(false);
+      drawBoard(); drawLockEffects(delta);
+      rafId = requestAnimationFrame(update);
+    }
+
+    function startLocalMatch() {
+      board = createEmptyBoard(); lockFlashes = []; lockParticles = [];
+      score = 0; lines = 0; level = 1; holdType = null; canHold = true;
+      nextType = randomType(); current = createPiece(randomType());
+      isRunning = true; dropCounter = 0; lastTime = performance.now();
+      updateStats(); drawPreviews();
+      overlay.classList.add("hidden");
+      showToast("對戰開始！消除 2 行以上即可送禮！");
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(update);
+      if (syncTimer) clearInterval(syncTimer);
+      syncTimer = setInterval(sendUpdate, 400);
+    }
+
+    function stopGameLoop() {
+      isRunning = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (syncTimer) clearInterval(syncTimer);
+    }
+
+    function localGameOver() {
+      stopGameLoop();
+      playTone(180, "sawtooth", 0.35, 0.08);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "gameover" }));
+      }
+      overlayTitle.textContent = "已淘汰";
+      overlayDesc.textContent = `您的分數：${score} 分，等待其他玩家結束...`;
+      connectForm.style.display = "none";
+      overlay.classList.remove("hidden");
+    }
+
+    // ====== 事件綁定 ======
+    connectBtn.addEventListener("click", connectServer);
+    leaveBtn.addEventListener("click", leaveMatch);
+    backLobbyBtn.addEventListener("click", () => location.reload());
+
+    document.addEventListener("keydown", (e) => {
+      if (document.activeElement === playerNameInput || document.activeElement === serverCustom) return;
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault();
+      if (!isRunning) return;
+      switch (e.code) {
+        case "ArrowLeft": playerMove(-1); break;
+        case "ArrowRight": playerMove(1); break;
+        case "ArrowUp": playerRotate(); break;
+        case "ArrowDown": playerDrop(true); break;
+        case "Space": playerHardDrop(); break;
+        case "KeyC": case "ShiftLeft": case "ShiftRight": playerHold(); break;
+      }
+    });
+
+    document.getElementById("btn-left").addEventListener("click", () => { initAudio(); playerMove(-1); });
+    document.getElementById("btn-right").addEventListener("click", () => { initAudio(); playerMove(1); });
+    document.getElementById("btn-rotate").addEventListener("click", () => { initAudio(); playerRotate(); });
+    document.getElementById("btn-down").addEventListener("click", () => { initAudio(); playerDrop(true); });
+    document.getElementById("btn-hard").addEventListener("click", () => { initAudio(); playerHardDrop(); });
+    document.getElementById("btn-hold").addEventListener("click", () => { initAudio(); playerHold(); });
+
+    drawBoard();
+    drawPreviews();
+  </script>
+</body>
+</html>

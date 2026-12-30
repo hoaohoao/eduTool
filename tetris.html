@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>霓虹俄羅斯方塊 Tetris</title>
+  <style>
+    :root {
+      --bg-dark: #0a0c16;
+      --panel-bg: #13172b;
+      --border-glow: #2a345c;
+      --text-main: #e2e8f0;
+      --text-dim: #7f8db3;
+      --accent: #00f0f0;
+      --accent-pink: #ff2e88;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #182040 0%, var(--bg-dark) 70%);
+      color: var(--text-main);
+      font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    h1 {
+      margin: 0 0 12px 0;
+      font-size: 1.5rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--accent);
+      text-shadow: 0 0 12px rgba(0, 240, 240, 0.6);
+    }
+
+    .game-wrapper {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    /* 最左側：前十排行榜 */
+    .leaderboard-panel {
+      width: 265px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-glow);
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    .leaderboard-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-align: center;
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+
+    .leaderboard-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.75rem;
+    }
+
+    .leaderboard-table th,
+    .leaderboard-table td {
+      padding: 5px 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      text-align: center;
+    }
+
+    .leaderboard-table th {
+      color: var(--text-dim);
+      font-weight: 600;
+    }
+
+    .leaderboard-table td.name-cell {
+      max-width: 72px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .lb-status {
+      margin-top: 6px;
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      text-align: center;
+    }
+
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 120px;
+    }
+
+    .panel-box {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-glow);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    .panel-label {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+
+    .panel-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .preview-canvas {
+      background: #0d1020;
+      border-radius: 6px;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .board-container {
+      position: relative;
+      padding: 6px;
+      background: var(--panel-bg);
+      border: 2px solid #2e3b6e;
+      border-radius: 12px;
+      box-shadow: 0 0 28px rgba(0, 240, 240, 0.15);
+    }
+
+    /* 硬降盤面微震動畫 */
+    @keyframes board-bump {
+      0%   { transform: translateY(0); }
+      40%  { transform: translateY(4px); }
+      100% { transform: translateY(0); }
+    }
+
+    .board-container.bump {
+      animation: board-bump 0.12s ease-out;
+    }
+
+    #board {
+      display: block;
+      background: #070912;
+      border-radius: 6px;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 6px;
+      background: rgba(7, 9, 18, 0.9);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      z-index: 10;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay h2 {
+      margin: 0 0 8px 0;
+      font-size: 1.5rem;
+      color: var(--accent-pink);
+      text-shadow: 0 0 12px rgba(255, 46, 136, 0.6);
+    }
+
+    .overlay p {
+      margin: 4px 0 12px 0;
+      font-size: 0.88rem;
+      color: var(--text-dim);
+    }
+
+    .name-form {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      max-width: 220px;
+      margin-bottom: 12px;
+    }
+
+    .name-form.show {
+      display: flex;
+    }
+
+    .name-form input {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #3c4d8a;
+      background: #0d1226;
+      color: #fff;
+      font-size: 0.9rem;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .btn {
+      background: linear-gradient(135deg, #00c6ff, #0072ff);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 0 14px rgba(0, 198, 255, 0.4);
+      transition: transform 0.1s, opacity 0.2s;
+      width: 100%;
+    }
+
+    .btn:hover { opacity: 0.92; }
+    .btn:active { transform: scale(0.96); }
+
+    .btn-secondary {
+      background: #1f2644;
+      border: 1px solid #354173;
+      box-shadow: none;
+      font-size: 0.8rem;
+      padding: 7px 10px;
+    }
+
+    .controls-hint {
+      margin-top: 12px;
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    .controls-hint kbd {
+      background: #1d2442;
+      border: 1px solid #334070;
+      border-radius: 4px;
+      padding: 1px 6px;
+      color: var(--text-main);
+      font-family: monospace;
+    }
+
+    /* 瀏覽器操作按鈕（電腦與手機皆顯示） */
+    .browser-controls {
+      display: grid;
+      margin-top: 12px;
+      gap: 8px;
+      grid-template-columns: repeat(6, 1fr);
+      width: 100%;
+      max-width: 560px;
+    }
+
+    .control-btn {
+      background: #1a213d;
+      border: 1px solid #324075;
+      color: #fff;
+      border-radius: 8px;
+      padding: 10px 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 0.1s, transform 0.08s;
+    }
+
+    .control-btn:hover { background: #242e54; }
+    .control-btn:active {
+      background: #2e3d70;
+      transform: scale(0.96);
+    }
+
+    @media (max-width: 720px) {
+      .leaderboard-panel {
+        width: 100%;
+        max-width: 340px;
+        order: 4;
+      }
+      .browser-controls {
+        grid-template-columns: repeat(3, 1fr);
+        max-width: 340px;
+      }
+      .side-panel { width: 88px; }
+      #board {
+        width: 220px;
+        height: 440px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>NEON TETRIS</h1>
+
+  <div class="game-wrapper">
+    <!-- 最左側：前十排行榜 -->
+    <div class="leaderboard-panel">
+      <div class="leaderboard-title">🏆 前十排行榜</div>
+      <table class="leaderboard-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>分數</th>
+            <th>等級</th>
+            <th>日期</th>
+            <th>姓名</th>
+          </tr>
+        </thead>
+        <tbody id="leaderboard-body">
+          <tr><td colspan="5">載入中...</td></tr>
+        </tbody>
+      </table>
+      <div class="lb-status" id="lb-status"></div>
+    </div>
+
+    <!-- 左側面板：HOLD 與控制 -->
+    <div class="side-panel">
+      <div class="panel-box">
+        <div class="panel-label">HOLD (C)</div>
+        <canvas id="hold" class="preview-canvas" width="90" height="90"></canvas>
+      </div>
+      <div class="panel-box">
+        <div class="panel-label">最高分</div>
+        <div class="panel-value" id="high-score">0</div>
+      </div>
+      <button class="btn btn-secondary" id="sound-btn">音效：開</button>
+      <button class="btn btn-secondary" id="pause-btn">暫停 (P)</button>
+    </div>
+
+    <!-- 中央遊戲盤面 -->
+    <div class="board-container">
+      <canvas id="board" width="300" height="600"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="overlay-title">TETRIS</h2>
+        <p id="overlay-desc">經典霓虹俄羅斯方塊<br>等級無上限・支援 Google Sheet 排行</p>
+
+        <!-- 進前十名時顯示的姓名輸入框 -->
+        <div class="name-form" id="name-form">
+          <input type="text" id="player-name" placeholder="請輸入姓名（必填）" maxlength="12" />
+          <button class="btn" id="save-score-btn">送出成績到排行榜</button>
+        </div>
+
+        <button class="btn" id="start-btn">開始遊戲</button>
+      </div>
+    </div>
+
+    <!-- 右側面板：NEXT 與數據 -->
+    <div class="side-panel">
+      <div class="panel-box">
+        <div class="panel-label">NEXT</div>
+        <canvas id="next" class="preview-canvas" width="90" height="90"></canvas>
+      </div>
+      <div class="panel-box">
+        <div class="panel-label">分數</div>
+        <div class="panel-value" id="score">0</div>
+      </div>
+      <div class="panel-box">
+        <div class="panel-label">消行</div>
+        <div class="panel-value" id="lines">0</div>
+      </div>
+      <div class="panel-box">
+        <div class="panel-label">等級</div>
+        <div class="panel-value" id="level">1</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 瀏覽器操作按鈕（電腦與手機皆顯示） -->
+  <div class="browser-controls">
+    <button class="control-btn" id="btn-left">← 左移</button>
+    <button class="control-btn" id="btn-right">右移 →</button>
+    <button class="control-btn" id="btn-rotate">↻ 旋轉</button>
+    <button class="control-btn" id="btn-down">↓ 軟降</button>
+    <button class="control-btn" id="btn-hard">⤓ 硬降</button>
+    <button class="control-btn" id="btn-hold">⇄ HOLD</button>
+  </div>
+
+  <!-- 鍵盤操作說明 -->
+  <div class="controls-hint">
+    <kbd>←</kbd> <kbd>→</kbd> 移動 ｜
+    <kbd>↑</kbd> 旋轉 ｜
+    <kbd>↓</kbd> 軟降 (+1分) ｜
+    <kbd>Space</kbd> 硬降 (+2分/格) ｜
+    <kbd>C</kbd>/<kbd>Shift</kbd> Hold ｜
+    <kbd>P</kbd> 暫停
+  </div>
+
+  <script>
+    // ====== Google Apps Script 網頁應用程式網址 ======
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbzxQ3b-AvRHoIqEvl1vrFgyZpZQ_gzFO5Qlsy1PmdLzf7dbnwRYIvtlhJ7VQDE7GQVO5g/exec";
+
+    // ====== 遊戲常數與設定 ======
+    const COLS = 10;
+    const ROWS = 20;
+    const BLOCK = 30;
+    const PREVIEW_BLOCK = 20;
+
+    const canvas = document.getElementById("board");
+    const ctx = canvas.getContext("2d");
+    const boardContainer = document.querySelector(".board-container");
+    const nextCanvas = document.getElementById("next");
+    const nextCtx = nextCanvas.getContext("2d");
+    const holdCanvas = document.getElementById("hold");
+    const holdCtx = holdCanvas.getContext("2d");
+
+    const scoreEl = document.getElementById("score");
+    const highScoreEl = document.getElementById("high-score");
+    const linesEl = document.getElementById("lines");
+    const levelEl = document.getElementById("level");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlay-title");
+    const overlayDesc = document.getElementById("overlay-desc");
+    const startBtn = document.getElementById("start-btn");
+    const pauseBtn = document.getElementById("pause-btn");
+    const soundBtn = document.getElementById("sound-btn");
+    const lbBody = document.getElementById("leaderboard-body");
+    const lbStatus = document.getElementById("lb-status");
+    const nameForm = document.getElementById("name-form");
+    const playerNameInput = document.getElementById("player-name");
+    const saveScoreBtn = document.getElementById("save-score-btn");
+
+    const COLORS = [
+      null,
+      "#00f0f0", // I
+      "#3b82f6", // J
+      "#f97316", // L
+      "#facc15", // O
+      "#22c55e", // S
+      "#a855f7", // T
+      "#ef4444"  // Z
+    ];
+
+    const SHAPES = [
+      null,
+      [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+      [[2,0,0],[2,2,2],[0,0,0]],
+      [[0,0,3],[3,3,3],[0,0,0]],
+      [[4,4],[4,4]],
+      [[0,5,5],[5,5,0],[0,0,0]],
+      [[0,6,0],[6,6,6],[0,0,0]],
+      [[7,7,0],[0,7,7],[0,0,0]]
+    ];
+
+    // ====== 鎖定特效資料 ======
+    let lockFlashes = [];   // { x, y, color, life }
+    let lockParticles = []; // { x, y, vx, vy, color, life }
+
+    function triggerLockEffect(piece, isHard = false) {
+      piece.matrix.forEach((row, r) => {
+        row.forEach((val, c) => {
+          if (val === 0) return;
+          const gx = piece.x + c;
+          const gy = piece.y + r;
+          if (gy < 0) return;
+
+          const color = COLORS[val];
+          lockFlashes.push({ x: gx, y: gy, color, life: 1.0 });
+
+          const count = isHard ? 4 : 2;
+          for (let i = 0; i < count; i++) {
+            lockParticles.push({
+              x: (gx + Math.random()) * BLOCK,
+              y: (gy + Math.random()) * BLOCK,
+              vx: (Math.random() - 0.5) * 3.2,
+              vy: (Math.random() - 0.8) * 2.8,
+              color,
+              life: 1.0
+            });
+          }
+        });
+      });
+
+      if (isHard && boardContainer) {
+        boardContainer.classList.remove("bump");
+        void boardContainer.offsetWidth;
+        boardContainer.classList.add("bump");
+      }
+    }
+
+    function drawLockEffects(delta) {
+      const step = delta / 1000;
+
+      for (let i = lockFlashes.length - 1; i >= 0; i--) {
+        const f = lockFlashes[i];
+        f.life -= step * 4.5;
+        if (f.life <= 0) {
+          lockFlashes.splice(i, 1);
+          continue;
+        }
+        const px = f.x * BLOCK;
+        const py = f.y * BLOCK;
+        ctx.save();
+        ctx.globalAlpha = f.life * 0.85;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(px + 1, py + 1, BLOCK - 2, BLOCK - 2);
+        ctx.strokeStyle = f.color;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = f.color;
+        ctx.shadowBlur = 12;
+        ctx.strokeRect(px + 1, py + 1, BLOCK - 2, BLOCK - 2);
+        ctx.restore();
+      }
+
+      for (let i = lockParticles.length - 1; i >= 0; i--) {
+        const p = lockParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.life -= step * 3.2;
+        if (p.life <= 0) {
+          lockParticles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+        ctx.restore();
+      }
+    }
+
+    // ====== 排行榜（GAS + 本地備援） ======
+    let leaderboard = [];
+
+    function getTodayStr() {
+      const d = new Date();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${d.getFullYear()}/${m}/${day}`;
+    }
+
+    function renderLeaderboard(list) {
+      leaderboard = Array.isArray(list) ? list : [];
+      if (leaderboard.length === 0) {
+        lbBody.innerHTML = '<tr><td colspan="5">尚無紀錄</td></tr>';
+        return;
+      }
+      lbBody.innerHTML = leaderboard.slice(0, 10).map((item, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${item.score}</td>
+          <td>${item.level}</td>
+          <td>${item.date || ""}</td>
+          <td class="name-cell" title="${item.name || ""}">${item.name || "匿名"}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadLeaderboard() {
+      if (!GAS_URL) {
+        const local = JSON.parse(localStorage.getItem("neon_tetris_lb") || "[]");
+        renderLeaderboard(local);
+        lbStatus.textContent = "目前為本地暫存（填入 GAS_URL 後同步試算表）";
+        return;
+      }
+      try {
+        lbStatus.textContent = "同步 Google Sheet 中...";
+        const res = await fetch(GAS_URL);
+        const json = await res.json();
+        if (json.status === "ok") {
+          renderLeaderboard(json.data);
+          lbStatus.textContent = "已連線 Google Sheet";
+        }
+      } catch (e) {
+        const local = JSON.parse(localStorage.getItem("neon_tetris_lb") || "[]");
+        renderLeaderboard(local);
+        lbStatus.textContent = "連線失敗，顯示本地紀錄";
+      }
+    }
+
+    function isTop10(val) {
+      if (val <= 0) return false;
+      if (leaderboard.length < 10) return true;
+      return val > leaderboard[leaderboard.length - 1].score;
+    }
+
+    async function submitScore(name, finalScore, finalLevel) {
+      const entry = {
+        score: finalScore,
+        level: finalLevel,
+        date: getTodayStr(),
+        name: name.trim() || "匿名"
+      };
+
+      if (!GAS_URL) {
+        const local = [...leaderboard, entry].sort((a, b) => b.score - a.score).slice(0, 10);
+        localStorage.setItem("neon_tetris_lb", JSON.stringify(local));
+        renderLeaderboard(local);
+        return;
+      }
+
+      try {
+        lbStatus.textContent = "上傳成績中...";
+        const res = await fetch(GAS_URL, {
+          method: "POST",
+          body: JSON.stringify(entry)
+        });
+        const json = await res.json();
+        if (json.status === "ok") {
+          renderLeaderboard(json.data);
+          lbStatus.textContent = "成績已寫入 Google Sheet";
+        }
+      } catch (e) {
+        lbStatus.textContent = "上傳失敗，請稍後再試";
+      }
+    }
+
+    // ====== Web Audio API 音效模組 ======
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playTone(freq, type, duration, gainVal = 0.08, endFreq = null) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    const sfx = {
+      move: () => playTone(260, "triangle", 0.04, 0.04),
+      rotate: () => playTone(440, "sine", 0.06, 0.06, 620),
+      hold: () => {
+        playTone(330, "triangle", 0.06, 0.06);
+        setTimeout(() => playTone(520, "triangle", 0.08, 0.06), 55);
+      },
+      hardDrop: () => playTone(160, "square", 0.1, 0.06, 55),
+      lock: () => playTone(120, "triangle", 0.06, 0.05),
+      clear: (count) => {
+        const notes = count === 4 ? [523, 659, 784, 1046] : [440, 554, 659];
+        notes.forEach((n, i) => setTimeout(() => playTone(n, "triangle", 0.12, 0.08), i * 65));
+      },
+      levelUp: () => {
+        [523, 659, 784, 1046].forEach((n, i) => setTimeout(() => playTone(n, "sine", 0.14, 0.09), i * 80));
+      },
+      gameOver: () => {
+        [300, 250, 200, 140].forEach((n, i) => setTimeout(() => playTone(n, "sawtooth", 0.22, 0.07), i * 130));
+      }
+    };
+
+    soundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? "音效：開" : "音效：關";
+      if (soundEnabled) initAudio();
+    });
+
+    // ====== 遊戲狀態 ======
+    let board = createEmptyBoard();
+    let current = null;
+    let nextType = randomType();
+    let holdType = null;
+    let canHold = true;
+
+    let score = 0;
+    let highScore = Number(localStorage.getItem("neon_tetris_high") || 0);
+    let lines = 0;
+    let level = 1;
+
+    let isRunning = false;
+    let isPaused = false;
+    let isGameOver = false;
+    let dropCounter = 0;
+    let lastTime = 0;
+    let rafId = null;
+
+    highScoreEl.textContent = highScore;
+
+    function createEmptyBoard() {
+      return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    }
+
+    function randomType() {
+      return Math.floor(Math.random() * 7) + 1;
+    }
+
+    function createPiece(type) {
+      const matrix = SHAPES[type].map(row => [...row]);
+      return { type, matrix, x: Math.floor((COLS - matrix[0].length) / 2), y: 0 };
+    }
+
+    function getDropInterval() {
+      // 最快固定 90ms，等級數字本身無上限
+      return Math.max(90, 900 - (level - 1) * 80);
+    }
+
+    // ====== 碰撞與操作 ======
+    function collide(piece, dx = 0, dy = 0, testMatrix = piece.matrix) {
+      for (let r = 0; r < testMatrix.length; r++) {
+        for (let c = 0; c < testMatrix[r].length; c++) {
+          if (testMatrix[r][c] === 0) continue;
+          const nx = piece.x + c + dx;
+          const ny = piece.y + r + dy;
+          if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+          if (ny >= 0 && board[ny][nx] !== 0) return true;
+        }
+      }
+      return false;
+    }
+
+    function rotateMatrix(matrix) {
+      const N = matrix.length;
+      const result = Array.from({ length: N }, () => Array(N).fill(0));
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) result[c][N - 1 - r] = matrix[r][c];
+      }
+      return result;
+    }
+
+    function playerRotate() {
+      if (!current || isPaused || !isRunning) return;
+      const rotated = rotateMatrix(current.matrix);
+      for (const offset of [0, -1, 1, -2, 2]) {
+        if (!collide(current, offset, 0, rotated)) {
+          current.matrix = rotated;
+          current.x += offset;
+          sfx.rotate();
+          return;
+        }
+      }
+    }
+
+    function playerMove(dx) {
+      if (!current || isPaused || !isRunning) return;
+      if (!collide(current, dx, 0)) {
+        current.x += dx;
+        sfx.move();
+      }
+    }
+
+    function playerHold() {
+      if (!current || !canHold || isPaused || !isRunning) return;
+      sfx.hold();
+      const prevHold = holdType;
+      holdType = current.type;
+      if (prevHold === null) {
+        current = createPiece(nextType);
+        nextType = randomType();
+      } else {
+        current = createPiece(prevHold);
+      }
+      canHold = false;
+      drawPreviews();
+      if (collide(current)) endGame();
+    }
+
+    function mergePiece(isHard = false) {
+      triggerLockEffect(current, isHard);
+      current.matrix.forEach((row, r) => {
+        row.forEach((val, c) => {
+          if (val !== 0 && current.y + r >= 0) board[current.y + r][current.x + c] = val;
+        });
+      });
+    }
+
+    function clearLines() {
+      let cleared = 0;
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (board[r].every(cell => cell !== 0)) {
+          board.splice(r, 1);
+          board.unshift(Array(COLS).fill(0));
+          cleared++;
+          r++;
+        }
+      }
+      if (cleared > 0) {
+        const points = [0, 100, 300, 500, 800];
+        score += points[cleared] * level;
+        lines += cleared;
+        const newLevel = Math.floor(lines / 10) + 1; // 等級無上限
+        if (newLevel > level) {
+          level = newLevel;
+          sfx.levelUp();
+        } else {
+          sfx.clear(cleared);
+        }
+        updateStats();
+      } else {
+        sfx.lock();
+      }
+    }
+
+    function spawnNext() {
+      current = createPiece(nextType);
+      nextType = randomType();
+      canHold = true;
+      drawPreviews();
+      if (collide(current)) endGame();
+    }
+
+    function playerDrop(isSoft = false) {
+      if (!current || isPaused || !isRunning) return;
+      if (!collide(current, 0, 1)) {
+        current.y++;
+        if (isSoft) {
+          score += 1;
+          updateStats();
+        }
+      } else {
+        mergePiece(false);
+        clearLines();
+        spawnNext();
+      }
+      dropCounter = 0;
+    }
+
+    function playerHardDrop() {
+      if (!current || isPaused || !isRunning) return;
+      let dist = 0;
+      while (!collide(current, 0, 1)) {
+        current.y++;
+        dist++;
+      }
+      score += dist * 2;
+      updateStats();
+      sfx.hardDrop();
+      mergePiece(true);
+      clearLines();
+      spawnNext();
+      dropCounter = 0;
+    }
+
+    function updateStats() {
+      scoreEl.textContent = score;
+      linesEl.textContent = lines;
+      levelEl.textContent = level;
+      if (score > highScore) {
+        highScore = score;
+        highScoreEl.textContent = highScore;
+        localStorage.setItem("neon_tetris_high", String(highScore));
+      }
+    }
+
+    // ====== 繪圖函式 ======
+    function drawBlock(targetCtx, x, y, color, size = BLOCK, isGhost = false) {
+      const px = x * size;
+      const py = y * size;
+      if (isGhost) {
+        targetCtx.strokeStyle = color;
+        targetCtx.lineWidth = 2;
+        targetCtx.globalAlpha = 0.35;
+        targetCtx.strokeRect(px + 2, py + 2, size - 4, size - 4);
+        targetCtx.globalAlpha = 1;
+        return;
+      }
+      targetCtx.fillStyle = color;
+      targetCtx.fillRect(px + 1, py + 1, size - 2, size - 2);
+      targetCtx.fillStyle = "rgba(255,255,255,0.22)";
+      targetCtx.fillRect(px + 2, py + 2, size - 4, 4);
+      targetCtx.strokeStyle = "rgba(0,0,0,0.3)";
+      targetCtx.lineWidth = 1;
+      targetCtx.strokeRect(px + 1, py + 1, size - 2, size - 2);
+    }
+
+    function drawBoard() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "rgba(255,255,255,0.04)";
+      ctx.lineWidth = 1;
+      for (let r = 0; r < ROWS; r++) {
+        ctx.beginPath(); ctx.moveTo(0, r * BLOCK); ctx.lineTo(canvas.width, r * BLOCK); ctx.stroke();
+      }
+      for (let c = 0; c < COLS; c++) {
+        ctx.beginPath(); ctx.moveTo(c * BLOCK, 0); ctx.lineTo(c * BLOCK, canvas.height); ctx.stroke();
+      }
+
+      board.forEach((row, r) => row.forEach((val, c) => {
+        if (val !== 0) drawBlock(ctx, c, r, COLORS[val]);
+      }));
+
+      if (current) {
+        let ghostY = current.y;
+        while (!collide(current, 0, ghostY - current.y + 1)) ghostY++;
+        current.matrix.forEach((row, r) => row.forEach((val, c) => {
+          if (val !== 0) drawBlock(ctx, current.x + c, ghostY + r, COLORS[val], BLOCK, true);
+        }));
+        current.matrix.forEach((row, r) => row.forEach((val, c) => {
+          if (val !== 0 && current.y + r >= 0) drawBlock(ctx, current.x + c, current.y + r, COLORS[val]);
+        }));
+      }
+    }
+
+    function drawPreview(targetCtx, targetCanvas, type, dimmed = false) {
+      targetCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+      if (!type) return;
+      const matrix = SHAPES[type];
+      const offsetX = (targetCanvas.width / PREVIEW_BLOCK - matrix[0].length) / 2;
+      const offsetY = (targetCanvas.height / PREVIEW_BLOCK - matrix.length) / 2;
+      targetCtx.globalAlpha = dimmed ? 0.4 : 1;
+      matrix.forEach((row, r) => row.forEach((val, c) => {
+        if (val !== 0) drawBlock(targetCtx, offsetX + c, offsetY + r, COLORS[val], PREVIEW_BLOCK);
+      }));
+      targetCtx.globalAlpha = 1;
+    }
+
+    function drawPreviews() {
+      drawPreview(nextCtx, nextCanvas, nextType, false);
+      drawPreview(holdCtx, holdCanvas, holdType, !canHold);
+    }
+
+    // ====== 遊戲主迴圈 ======
+    function update(time = 0) {
+      if (!isRunning || isPaused) return;
+      const delta = time - lastTime;
+      lastTime = time;
+      dropCounter += delta;
+      if (dropCounter > getDropInterval()) playerDrop(false);
+      drawBoard();
+      drawLockEffects(delta);
+      rafId = requestAnimationFrame(update);
+    }
+
+    function startGame() {
+      initAudio();
+      board = createEmptyBoard();
+      lockFlashes = [];
+      lockParticles = [];
+      score = 0;
+      lines = 0;
+      level = 1;
+      holdType = null;
+      canHold = true;
+      nextType = randomType();
+      current = createPiece(randomType());
+      isRunning = true;
+      isPaused = false;
+      isGameOver = false;
+      dropCounter = 0;
+      lastTime = performance.now();
+      updateStats();
+      drawPreviews();
+      nameForm.classList.remove("show");
+      overlay.classList.add("hidden");
+      pauseBtn.textContent = "暫停 (P)";
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(update);
+    }
+
+    function togglePause() {
+      if (!isRunning || isGameOver) return;
+      isPaused = !isPaused;
+      if (isPaused) {
+        pauseBtn.textContent = "繼續 (P)";
+        overlayTitle.textContent = "PAUSED";
+        overlayDesc.textContent = "遊戲已暫停";
+        nameForm.classList.remove("show");
+        startBtn.textContent = "重新開始";
+        overlay.classList.remove("hidden");
+      } else {
+        pauseBtn.textContent = "暫停 (P)";
+        overlay.classList.add("hidden");
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(update);
+      }
+    }
+
+    function endGame() {
+      isRunning = false;
+      isGameOver = true;
+      sfx.gameOver();
+      overlayTitle.textContent = "GAME OVER";
+      overlayDesc.textContent = `最終分數：${score} 分（等級 ${level}）`;
+      startBtn.textContent = "再玩一次";
+      if (isTop10(score)) {
+        overlayDesc.textContent += " — 恭喜進入前十名！";
+        playerNameInput.value = "";
+        nameForm.classList.add("show");
+      } else {
+        nameForm.classList.remove("show");
+      }
+      overlay.classList.remove("hidden");
+    }
+
+    saveScoreBtn.addEventListener("click", async () => {
+      const name = playerNameInput.value.trim();
+      if (!name) {
+        playerNameInput.focus();
+        return;
+      }
+      saveScoreBtn.disabled = true;
+      await submitScore(name, score, level);
+      saveScoreBtn.disabled = false;
+      nameForm.classList.remove("show");
+    });
+
+    startBtn.addEventListener("click", startGame);
+    pauseBtn.addEventListener("click", togglePause);
+
+    document.addEventListener("keydown", (e) => {
+      if (document.activeElement === playerNameInput) return;
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault();
+      if (!isRunning && e.code === "Space") { startGame(); return; }
+      if (e.code === "KeyP") { togglePause(); return; }
+      if (!isRunning || isPaused) return;
+      switch (e.code) {
+        case "ArrowLeft": playerMove(-1); break;
+        case "ArrowRight": playerMove(1); break;
+        case "ArrowUp": playerRotate(); break;
+        case "ArrowDown": playerDrop(true); break;
+        case "Space": playerHardDrop(); break;
+        case "KeyC":
+        case "ShiftLeft":
+        case "ShiftRight":
+          playerHold();
+          break;
+      }
+    });
+
+    // 瀏覽器按鈕點擊事件
+    document.getElementById("btn-left").addEventListener("click", () => { initAudio(); playerMove(-1); });
+    document.getElementById("btn-right").addEventListener("click", () => { initAudio(); playerMove(1); });
+    document.getElementById("btn-rotate").addEventListener("click", () => { initAudio(); playerRotate(); });
+    document.getElementById("btn-down").addEventListener("click", () => { initAudio(); playerDrop(true); });
+    document.getElementById("btn-hard").addEventListener("click", () => { initAudio(); playerHardDrop(); });
+    document.getElementById("btn-hold").addEventListener("click", () => { initAudio(); playerHold(); });
+
+    // 初始化
+    drawBoard();
+    drawPreviews();
+    loadLeaderboard();
+  </script>
+</body>
+</html>
